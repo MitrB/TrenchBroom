@@ -233,7 +233,6 @@ void MapRenderer::render(RenderContext& renderContext, RenderBatch& renderBatch)
 {
   setupGL(renderBatch);
   renderEntityDecals(renderContext, renderBatch);
-  renderEntityLinks(renderContext, renderBatch);
   renderGroupLinks(renderContext, renderBatch);
 
   renderDefaultOpaque(renderContext, renderBatch);
@@ -243,6 +242,9 @@ void MapRenderer::render(RenderContext& renderContext, RenderBatch& renderBatch)
   renderDefaultTransparent(renderContext, renderBatch);
   renderLockedTransparent(renderContext, renderBatch);
   renderSelectionTransparent(renderContext, renderBatch);
+
+  // Last, so the links are drawn over all geometry.
+  renderEntityLinks(renderContext, renderBatch);
 }
 
 class SetupGL : public Renderable

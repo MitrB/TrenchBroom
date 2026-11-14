@@ -49,7 +49,10 @@ void addArrow(
 
 } // namespace
 
-LinkRenderer::LinkRenderer() = default;
+LinkRenderer::LinkRenderer(const bool alwaysOnTop)
+  : m_alwaysOnTop{alwaysOnTop}
+{
+}
 
 void LinkRenderer::render(RenderContext&, RenderBatch& renderBatch)
 {
@@ -94,12 +97,15 @@ void LinkRenderer::renderLines(RenderContext& renderContext)
   if (m_lines.setup(gl, shader.program()))
   {
     gl.disable(GL_DEPTH_TEST);
-    shader.set("Alpha", 0.4f);
+    shader.set("Alpha", m_alwaysOnTop ? 1.0f : 0.4f);
     m_lines.render(gl, gl::PrimType::Lines);
 
     gl.enable(GL_DEPTH_TEST);
-    shader.set("Alpha", 1.0f);
-    m_lines.render(gl, gl::PrimType::Lines);
+    if (!m_alwaysOnTop)
+    {
+      shader.set("Alpha", 1.0f);
+      m_lines.render(gl, gl::PrimType::Lines);
+    }
 
     m_lines.cleanup(gl, shader.program());
   }
@@ -119,12 +125,17 @@ void LinkRenderer::renderArrows(RenderContext& renderContext)
   if (m_arrows.setup(gl, shader.program()))
   {
     gl.disable(GL_DEPTH_TEST);
-    shader.set("Alpha", 0.4f);
+    shader.set("Alpha", m_alwaysOnTop ? 1.0f : 0.4f);
     m_arrows.render(gl, gl::PrimType::Quads);
 
-    gl.enable(GL_DEPTH_TEST);
+    if (!m_alwaysOnTop)
+    {
+      gl.enable(GL_DEPTH_TEST);
+    }
     shader.set("Alpha", 1.0f);
     m_arrows.render(gl, gl::PrimType::Lines);
+
+    gl.enable(GL_DEPTH_TEST);
     m_arrows.cleanup(gl, shader.program());
   }
 }

@@ -297,7 +297,8 @@ auto getLinks(const mdl::Map& map, const Color& defaultColor, const Color& selec
 } // namespace
 
 EntityLinkRenderer::EntityLinkRenderer(mdl::Map& map)
-  : m_map{map}
+  : LinkRenderer{/* alwaysOnTop = */ true}
+  , m_map{map}
 {
 }
 

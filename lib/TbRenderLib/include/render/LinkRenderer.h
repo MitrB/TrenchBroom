@@ -63,9 +63,12 @@ private:
   gl::VertexArray m_arrows;
 
   bool m_valid = false;
+  bool m_alwaysOnTop = false;
 
 public:
-  LinkRenderer();
+  // alwaysOnTop draws the links fully opaque through all geometry instead of fading
+  // their occluded parts.
+  explicit LinkRenderer(bool alwaysOnTop = false);
 
   void render(RenderContext& renderContext, RenderBatch& renderBatch);
   void invalidate();
