@@ -27,7 +27,9 @@
 #include "kd/ranges/contains.h"
 #include "kd/ranges/to.h"
 #include "kd/reflection_impl.h"
+#include "kd/string_utils.h"
 
+#include <algorithm>
 #include <ranges>
 
 namespace tb::mdl
@@ -103,6 +105,21 @@ auto getLinkTargetPropertyKeys(const EntityNodeBase& targetNode)
          | std::views::transform(
            [](const auto* propertyDefinition) { return propertyDefinition->key; })
          | kdl::ranges::to<std::vector>();
+}
+
+// A link source value may list several targetnames separated by spaces.
+std::vector<std::string> splitLinkValue(const std::string& value)
+{
+  return kdl::str_split(value, " ");
+}
+
+bool hasNumberedPropertyListingValue(
+  const EntityNodeBase& node, const std::string& prefix, const std::string& value)
+{
+  return std::ranges::any_of(
+    node.entity().numberedProperties(prefix), [&](const auto& property) {
+      return kdl::ranges::contains(splitLinkValue(property.value()), value);
+    });
 }
 
 template <std::ranges::range R>
@@ -263,26 +280,27 @@ void EntityLinkManager::addLinksFrom(EntityNodeBase& sourceNode)
   for (const auto& [sourcePropertyKey, sourceProperty] :
        getPropertiesForKeys(sourceNode, getLinkSourcePropertyKeys(sourceNode)))
   {
-    const auto& sourcePropertyValue = sourceProperty.value();
-
     // The node has some source property. We create an entry for the node and the property
     // even if we don't know if there are any target nodes. This way, we can detect link
     // sources with missing targets during validation.
     auto& linkTargetsForKey = m_linkSources[&sourceNode][sourcePropertyKey];
 
-    for (auto* targetNode : m_nodeIndex.findNodes<EntityNodeBase>(
-           NodeIndex::escapePattern(sourcePropertyValue)))
+    for (const auto& sourcePropertyValue : splitLinkValue(sourceProperty.value()))
     {
-      for (const auto& targetPropertyKey : getLinkTargetPropertyKeys(*targetNode))
+      for (auto* targetNode : m_nodeIndex.findNodes<EntityNodeBase>(
+             NodeIndex::escapePattern(sourcePropertyValue)))
       {
-        const auto& targetEntity = targetNode->entity();
-        if (targetEntity.hasProperty(targetPropertyKey, sourcePropertyValue))
+        for (const auto& targetPropertyKey : getLinkTargetPropertyKeys(*targetNode))
         {
-          linkTargetsForKey.emplace(LinkEnd{targetNode, targetPropertyKey});
-          m_linkTargets[targetNode][targetPropertyKey].emplace(
-            LinkEnd{&sourceNode, sourcePropertyKey});
+          const auto& targetEntity = targetNode->entity();
+          if (targetEntity.hasProperty(targetPropertyKey, sourcePropertyValue))
+          {
+            linkTargetsForKey.emplace(LinkEnd{targetNode, targetPropertyKey});
+            m_linkTargets[targetNode][targetPropertyKey].emplace(
+              LinkEnd{&sourceNode, sourcePropertyKey});
 
-          targetNode->invalidateIssues();
+            targetNode->invalidateIssues();
+          }
         }
       }
     }
@@ -308,8 +326,8 @@ void EntityLinkManager::addLinksTo(EntityNodeBase& targetNode)
     {
       for (const auto& sourcePropertyKey : getLinkSourcePropertyKeys(*sourceNode))
       {
-        const auto& sourceEntity = sourceNode->entity();
-        if (sourceEntity.hasNumberedProperty(sourcePropertyKey, targetPropertyValue))
+        if (hasNumberedPropertyListingValue(
+              *sourceNode, sourcePropertyKey, targetPropertyValue))
         {
           linkSourcesForKey.emplace(LinkEnd{sourceNode, sourcePropertyKey});
           m_linkSources[sourceNode][sourcePropertyKey].emplace(

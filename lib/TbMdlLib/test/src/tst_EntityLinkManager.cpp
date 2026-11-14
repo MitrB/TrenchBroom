@@ -437,6 +437,49 @@ TEST_CASE("EntityLinkManager")
     CHECK(m.linksTo(n3) == LinkEndsForKey{{TargetProp, {{&n1, SourceProp}}}});
   }
 
+  SECTION("Space-separated list of link names")
+  {
+    auto n1 = EntityNode{Entity{{
+      {SourceProp, " some_name  some_other_name "},
+    }}};
+
+    auto n2 = EntityNode{Entity{{
+      {TargetProp, "some_name"},
+    }}};
+
+    auto n3 = EntityNode{Entity{{
+      {TargetProp, "some_other_name"},
+    }}};
+
+    n1.setDefinition(&sourceDefinition);
+    n2.setDefinition(&targetDefinition);
+    n3.setDefinition(&targetDefinition);
+
+    // n3 is added after the source, so its link must be found from the target side
+    i.addNode(n1);
+    i.addNode(n2);
+    m.addEntityNode(n1);
+    m.addEntityNode(n2);
+    i.addNode(n3);
+    m.addEntityNode(n3);
+
+    CHECK(
+      m.linksFrom(n1)
+      == LinkEndsForKey{{SourceProp, {{&n2, TargetProp}, {&n3, TargetProp}}}});
+    CHECK(m.linksTo(n2) == LinkEndsForKey{{TargetProp, {{&n1, SourceProp}}}});
+    CHECK(m.linksTo(n3) == LinkEndsForKey{{TargetProp, {{&n1, SourceProp}}}});
+
+    // a name that only appears inside a longer word must not link
+    auto n4 = EntityNode{Entity{{
+      {TargetProp, "some"},
+    }}};
+    n4.setDefinition(&targetDefinition);
+    i.addNode(n4);
+    m.addEntityNode(n4);
+
+    CHECK(m.linksTo(n4) == LinkEndsForKey{{TargetProp, {}}});
+  }
+
   SECTION("Loop")
   {
     auto n = EntityNode{Entity{{

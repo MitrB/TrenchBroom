@@ -33,6 +33,7 @@
 #include "mdl/WorldNode.h"
 
 #include "kd/compact_trie.h"
+#include "kd/string_utils.h"
 #include "kd/vector_utils.h"
 
 #include <iterator>
@@ -55,6 +56,17 @@ void withEntityNode(EntityNodeBase& entityNode, const F& f)
   {
     f(property.key());
     f(property.value());
+
+    // Also index each word of a space-separated value, so link lists ("a b c") can be
+    // found by any single targetname they contain.
+    if (property.value().find(' ') != std::string::npos)
+    {
+      for (const auto& token :
+           kdl::vec_sort_and_remove_duplicates(kdl::str_split(property.value(), " ")))
+      {
+        f(token);
+      }
+    }
   }
 }
 
