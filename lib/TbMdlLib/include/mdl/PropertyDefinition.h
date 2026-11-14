@@ -36,7 +36,10 @@ namespace PropertyValueTypes
 {
 struct LinkSource
 {
-  kdl_reflect_decl_empty(LinkSource);
+  // The value is a space-separated list of link names rather than a single one.
+  bool list = false;
+
+  kdl_reflect_decl(LinkSource, list);
 };
 
 struct LinkTarget

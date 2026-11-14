@@ -45,6 +45,7 @@ class Camera;
 
 namespace mdl
 {
+class EntityNodeBase;
 class GroupNode;
 class Map;
 class Node;
@@ -365,6 +366,7 @@ public slots:
 
 private:
   virtual void beforePopupMenu();
+  void addLinkActions(QMenu& menu, mdl::EntityNodeBase& targetNode);
 
 protected: // QWidget overrides
   void dragEnterEvent(QDragEnterEvent* event) override;

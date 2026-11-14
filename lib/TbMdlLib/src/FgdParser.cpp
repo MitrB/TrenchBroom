@@ -617,6 +617,11 @@ PropertyDefinition FgdParser::parsePropertyDefinition(ParserStatus& status)
   {
     return parseTargetDestinationPropertyDefinition(status, std::move(propertyKey));
   }
+  if (kdl::ci::str_is_equal(typeName, "target_destinations"))
+  {
+    return parseTargetDestinationPropertyDefinition(
+      status, std::move(propertyKey), /* list = */ true);
+  }
   if (kdl::ci::str_is_equal(typeName, "target_source"))
   {
     return parseTargetSourcePropertyDefinition(status, std::move(propertyKey));
@@ -679,7 +684,7 @@ PropertyDefinition FgdParser::parseTargetSourcePropertyDefinition(
 }
 
 PropertyDefinition FgdParser::parseTargetDestinationPropertyDefinition(
-  ParserStatus& status, std::string propertyKey)
+  ParserStatus& status, std::string propertyKey, const bool list)
 {
   const auto readOnly = parseReadOnlyFlag(status);
   auto shortDescription = parsePropertyDescription();
@@ -687,7 +692,7 @@ PropertyDefinition FgdParser::parseTargetDestinationPropertyDefinition(
   auto longDescription = parsePropertyDescription();
   return {
     std::move(propertyKey),
-    PropertyValueTypes::LinkSource{},
+    PropertyValueTypes::LinkSource{list},
     std::move(shortDescription),
     std::move(longDescription),
     readOnly};

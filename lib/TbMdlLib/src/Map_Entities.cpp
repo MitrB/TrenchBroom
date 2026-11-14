@@ -23,7 +23,9 @@
 #include "mdl/Entity.h"
 #include "mdl/EntityColorPropertyValue.h"
 #include "mdl/EntityDefinition.h"
+#include "mdl/EntityDefinitionUtils.h"
 #include "mdl/EntityNode.h"
+#include "mdl/EntityProperties.h"
 #include "mdl/GameInfo.h"
 #include "mdl/LinkedGroupUtils.h"
 #include "mdl/Map.h"
@@ -32,6 +34,7 @@
 #include "mdl/Map_Nodes.h"
 #include "mdl/Map_Selection.h"
 #include "mdl/ModelUtils.h"
+#include "mdl/NodeIndex.h"
 #include "mdl/Transaction.h"
 #include "mdl/WorldNode.h"
 
@@ -40,6 +43,7 @@
 #include "kd/ranges/contains.h"
 #include "kd/string_utils.h"
 
+#include <algorithm>
 #include <memory>
 
 namespace tb::mdl
@@ -435,6 +439,137 @@ void setDefaultEntityProperties(Map& map, const SetDefaultPropertyMode mode)
       },
       [](Brush&) { return true; },
       [](BezierPatch&) { return true; }));
+}
+
+namespace
+{
+
+const std::string& linkTargetKey(const EntityNodeBase& targetNode)
+{
+  const auto keys = getLinkTargetPropertyDefinitions(targetNode.entity().definition());
+  return keys.empty() ? EntityPropertyKeys::Targetname : keys.front()->key;
+}
+
+std::string linkName(const EntityNodeBase& targetNode)
+{
+  const auto* name = targetNode.entity().property(linkTargetKey(targetNode));
+  return name ? *name : std::string{};
+}
+
+bool isLinkListProperty(const Entity& sourceEntity, const std::string& sourceKey)
+{
+  const auto* definition = getPropertyDefinition(sourceEntity.definition(), sourceKey);
+  const auto* linkSource =
+    definition ? std::get_if<PropertyValueTypes::LinkSource>(&definition->valueType)
+               : nullptr;
+  return linkSource && linkSource->list;
+}
+
+bool isLinkedTo(
+  const EntityNodeBase& sourceNode, const std::string& sourceKey, const std::string& name)
+{
+  const auto* value = sourceNode.entity().property(sourceKey);
+  return value && kdl::ranges::contains(kdl::str_split(*value, " "), name);
+}
+
+std::string makeUniqueLinkName(const Map& map, const std::string& classname)
+{
+  for (auto i = std::size_t{1};; ++i)
+  {
+    auto name = classname + "_" + std::to_string(i);
+    // The node index also holds each word of space-separated values.
+    if (map.findNodes<EntityNodeBase>(NodeIndex::escapePattern(name)).empty())
+    {
+      return name;
+    }
+  }
+}
+
+template <typename F>
+bool updateEntities(Map& map, const std::vector<EntityNodeBase*>& nodes, F updateEntity)
+{
+  return applyAndSwap(
+    map,
+    "Set Property",
+    nodes,
+    collectContainingGroups(kdl::vec_static_cast<Node*>(nodes)),
+    kdl::overload(
+      [](Layer&) { return true; },
+      [](Group&) { return true; },
+      [&](Entity& entity) {
+        updateEntity(entity);
+        return true;
+      },
+      [](Brush&) { return true; },
+      [](BezierPatch&) { return true; }));
+}
+
+} // namespace
+
+bool isEntityLinked(
+  const std::vector<EntityNodeBase*>& sourceNodes,
+  const EntityNodeBase& targetNode,
+  const std::string& sourceKey)
+{
+  const auto name = linkName(targetNode);
+  return !name.empty() && !sourceNodes.empty()
+         && std::ranges::all_of(sourceNodes, [&](const auto* sourceNode) {
+              return isLinkedTo(*sourceNode, sourceKey, name);
+            });
+}
+
+bool toggleEntityLink(
+  Map& map,
+  const std::vector<EntityNodeBase*>& sourceNodes,
+  EntityNodeBase& targetNode,
+  const std::string& sourceKey)
+{
+  if (sourceNodes.empty())
+  {
+    return false;
+  }
+
+  const auto unlink = isEntityLinked(sourceNodes, targetNode, sourceKey);
+  auto transaction = Transaction{map, unlink ? "Unlink Entities" : "Link Entities"};
+
+  auto name = linkName(targetNode);
+  if (name.empty())
+  {
+    name = makeUniqueLinkName(map, targetNode.entity().classname());
+    const auto& targetKey = linkTargetKey(targetNode);
+    if (!updateEntities(map, {&targetNode}, [&](Entity& entity) {
+          entity.addOrUpdateProperty(targetKey, name);
+        }))
+    {
+      transaction.cancel();
+      return false;
+    }
+  }
+
+  const auto updated = updateEntities(map, sourceNodes, [&](Entity& entity) {
+    const auto* value = entity.property(sourceKey);
+    auto names = value ? kdl::str_split(*value, " ") : std::vector<std::string>{};
+    std::erase(names, name);
+    if (!unlink)
+    {
+      if (isLinkListProperty(entity, sourceKey))
+      {
+        names.push_back(name);
+      }
+      else
+      {
+        names = {name};
+      }
+    }
+    entity.addOrUpdateProperty(sourceKey, kdl::str_join(names.begin(), names.end(), " "));
+  });
+
+  if (!updated)
+  {
+    transaction.cancel();
+    return false;
+  }
+  return transaction.commit();
 }
 
 } // namespace tb::mdl

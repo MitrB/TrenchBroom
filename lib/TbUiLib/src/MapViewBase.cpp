@@ -97,7 +97,9 @@
 #include "vm/util.h"
 
 #include <algorithm>
+#include <map>
 #include <ranges>
+#include <string>
 #include <vector>
 
 namespace tb::ui
@@ -1326,11 +1328,11 @@ void MapViewBase::showPopupMenuLater()
 
   using namespace mdl::HitFilters;
 
-  if (const auto* hitNode = mdl::hitToNode(pickResult().first(type(mdl::nodeHitType()))))
+  if (auto* hitNode = mdl::hitToNode(pickResult().first(type(mdl::nodeHitType()))))
   {
     // brushes and patches report their containing entity, while a point entity is hit
     // directly
-    const auto* entityNode = dynamic_cast<const mdl::EntityNodeBase*>(hitNode);
+    auto* entityNode = dynamic_cast<mdl::EntityNodeBase*>(hitNode);
     if (!entityNode)
     {
       entityNode = mdl::findContainingEntity(*hitNode);
@@ -1345,6 +1347,8 @@ void MapViewBase::showPopupMenuLater()
         [&map, classname] { selectEntitiesWithClassname(map, classname); });
       selectEntitiesWithClassnameAction->setEnabled(
         canSelectEntitiesWithClassname(map, classname));
+
+      addLinkActions(menu, *entityNode);
 
       menu.addSeparator();
     }
@@ -1389,6 +1393,55 @@ void MapViewBase::showPopupMenuLater()
     Qt::NoModifier,
     Qt::MouseEventSynthesizedByApplication);
   mouseMoveEvent(&mouseEvent);
+}
+
+void MapViewBase::addLinkActions(QMenu& menu, mdl::EntityNodeBase& targetNode)
+{
+  auto& map = m_document.map();
+
+  // The selected entities are the link sources; the entity under the cursor is the
+  // target.
+  auto sourceNodes = std::vector<mdl::EntityNodeBase*>{};
+  for (auto* node : map.selection().allEntities())
+  {
+    if (node != &targetNode && node != &map.worldNode())
+    {
+      sourceNodes.push_back(node);
+    }
+  }
+
+  // One action per link property; sources without that property are left alone.
+  auto sourcesByKey = std::map<std::string, std::vector<mdl::EntityNodeBase*>>{};
+  for (auto* sourceNode : sourceNodes)
+  {
+    for (const auto* definition :
+         mdl::getLinkSourcePropertyDefinitions(sourceNode->entity().definition()))
+    {
+      sourcesByKey[definition->key].push_back(sourceNode);
+    }
+  }
+
+  if (sourcesByKey.empty())
+  {
+    return;
+  }
+
+  const auto targetName = QString::fromStdString(
+    targetNode.entity().property(mdl::EntityPropertyKeys::Targetname)
+      ? *targetNode.entity().property(mdl::EntityPropertyKeys::Targetname)
+      : targetNode.entity().classname());
+
+  for (const auto& [key, sources] : sourcesByKey)
+  {
+    auto* action = menu.addAction(
+      tr("Link %1 → %2").arg(QString::fromStdString(key)).arg(targetName),
+      this,
+      [&map, sources, &targetNode, key] {
+        mdl::toggleEntityLink(map, sources, targetNode, key);
+      });
+    action->setCheckable(true);
+    action->setChecked(mdl::isEntityLinked(sources, targetNode, key));
+  }
 }
 
 void MapViewBase::beforePopupMenu() {}

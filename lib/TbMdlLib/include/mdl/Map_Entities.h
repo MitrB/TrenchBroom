@@ -24,10 +24,12 @@
 #include "vm/vec.h"
 
 #include <string>
+#include <vector>
 
 namespace tb::mdl
 {
 class EntityNode;
+class EntityNodeBase;
 class Map;
 
 enum class SetDefaultPropertyMode;
@@ -57,5 +59,25 @@ bool clearProtectedEntityProperties(Map& map);
 bool canClearProtectedEntityProperties(const Map& map);
 
 void setDefaultEntityProperties(Map& map, SetDefaultPropertyMode mode);
+
+/**
+ * Whether every source already links to the target through the given source property.
+ */
+bool isEntityLinked(
+  const std::vector<EntityNodeBase*>& sourceNodes,
+  const EntityNodeBase& targetNode,
+  const std::string& sourceKey);
+
+/**
+ * Links the sources to the target through the given link source property, or unlinks them
+ * if they are all linked already. A list property gets the target's name added or
+ * removed; a single-name property is set to it or cleared. A target without a name gets a
+ * unique one made from its classname. Done as one undoable step.
+ */
+bool toggleEntityLink(
+  Map& map,
+  const std::vector<EntityNodeBase*>& sourceNodes,
+  EntityNodeBase& targetNode,
+  const std::string& sourceKey);
 
 } // namespace tb::mdl

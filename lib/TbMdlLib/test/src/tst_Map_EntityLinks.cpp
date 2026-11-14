@@ -356,4 +356,95 @@ TEST_CASE("Map_EntityLinks")
   }
 }
 
+TEST_CASE("Map_EntityLinks.toggleEntityLink")
+{
+  using namespace EntityPropertyKeys;
+
+  auto fixture = MapFixture{};
+  auto& map = fixture.create();
+
+  constexpr auto sourceClassname = "source_definition";
+  constexpr auto targetClassname = "target_definition";
+  const auto ListKey = std::string{"targets"};
+
+  map.entityDefinitionManager().setDefinitions(
+    {{sourceClassname,
+      {},
+      {},
+      {
+        {Target, PropertyValueTypes::LinkSource{}, {}, {}},
+        {ListKey, PropertyValueTypes::LinkSource{true}, {}, {}},
+      }},
+     {targetClassname,
+      {},
+      {},
+      {
+        {Targetname, PropertyValueTypes::LinkTarget{}, {}, {}},
+      }}});
+
+  auto sourceNodePtr = std::make_unique<EntityNode>(Entity{{
+    {Classname, sourceClassname},
+    {ListKey, "existing"},
+  }});
+  auto* sourceNode = sourceNodePtr.get();
+
+  auto namedTargetPtr = std::make_unique<EntityNode>(Entity{{
+    {Classname, targetClassname},
+    {Targetname, "named"},
+  }});
+  auto* namedTarget = namedTargetPtr.get();
+
+  auto unnamedTargetPtr = std::make_unique<EntityNode>(Entity{{
+    {Classname, targetClassname},
+  }});
+  auto* unnamedTarget = unnamedTargetPtr.get();
+
+  addNodes(
+    map,
+    parentForNodes(map),
+    kdl::vec_from<std::unique_ptr<Node>>(
+      std::move(sourceNodePtr), std::move(namedTargetPtr), std::move(unnamedTargetPtr)));
+
+  const auto sources = std::vector<EntityNodeBase*>{sourceNode};
+  const auto value = [&](const std::string& key) {
+    const auto* v = sourceNode->entity().property(key);
+    return v ? *v : std::string{};
+  };
+
+  SECTION("List property: link appends, unlink removes, one undo step each")
+  {
+    REQUIRE(toggleEntityLink(map, sources, *namedTarget, ListKey));
+    CHECK(value(ListKey) == "existing named");
+    CHECK(isEntityLinked(sources, *namedTarget, ListKey));
+    CHECK(map.entityLinkManager().hasLink(*sourceNode, *namedTarget, ListKey));
+
+    REQUIRE(toggleEntityLink(map, sources, *namedTarget, ListKey));
+    CHECK(value(ListKey) == "existing");
+    CHECK_FALSE(isEntityLinked(sources, *namedTarget, ListKey));
+
+    map.undoCommand();
+    CHECK(value(ListKey) == "existing named");
+  }
+
+  SECTION("Single property: link replaces the value")
+  {
+    REQUIRE(toggleEntityLink(map, sources, *namedTarget, Target));
+    CHECK(value(Target) == "named");
+  }
+
+  SECTION("Unnamed target gets a unique name from its classname")
+  {
+    REQUIRE(toggleEntityLink(map, sources, *unnamedTarget, ListKey));
+    const auto* name = unnamedTarget->entity().property(Targetname);
+    REQUIRE(name);
+    CHECK(*name == "target_definition_1");
+    CHECK(value(ListKey) == "existing target_definition_1");
+
+    // undo removes both the new name and the link
+    map.undoCommand();
+    CHECK(unnamedTarget->entity().property(Targetname) == nullptr);
+    CHECK(value(ListKey) == "existing");
+  }
+}
+
 } // namespace tb::mdl
