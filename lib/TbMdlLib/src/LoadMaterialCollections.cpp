@@ -67,7 +67,11 @@ namespace
 Result<std::optional<Palette>> loadPalette(
   const fs::FileSystem& fs, const MaterialConfig& materialConfig)
 {
-  if (materialConfig.palette.empty())
+  // A missing palette only breaks paletted formats; don't fail loading all other
+  // materials.
+  if (
+    materialConfig.palette.empty()
+    || fs.pathInfo(materialConfig.palette) != fs::PathInfo::File)
   {
     return Result<std::optional<Palette>>{std::nullopt};
   }
