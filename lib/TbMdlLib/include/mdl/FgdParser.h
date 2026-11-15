@@ -132,7 +132,11 @@ private:
   PropertyDefinition parseTargetSourcePropertyDefinition(
     ParserStatus& status, std::string propertyKey);
   PropertyDefinition parseTargetDestinationPropertyDefinition(
-    ParserStatus& status, std::string propertyKey, bool list = false);
+    ParserStatus& status,
+    std::string propertyKey,
+    bool list = false,
+    bool poses = false,
+    std::string poseClassname = {});
   PropertyDefinition parseStringPropertyDefinition(
     ParserStatus& status, std::string propertyKey);
   PropertyDefinition parseIntegerPropertyDefinition(

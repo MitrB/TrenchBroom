@@ -611,7 +611,14 @@ PropertyDefinition FgdParser::parsePropertyDefinition(ParserStatus& status)
   m_tokenizer.nextToken(FgdToken::OParenthesis);
   token = m_tokenizer.nextToken(FgdToken::Word);
   const auto typeName = token.data();
-  m_tokenizer.nextToken(FgdToken::CParenthesis);
+  // fork: an optional type argument, as in `poses(target_poses, platform_pose)`
+  auto typeArgument = std::string{};
+  if (m_tokenizer.nextToken(FgdToken::CParenthesis | FgdToken::Comma)
+        .hasType(FgdToken::Comma))
+  {
+    typeArgument = m_tokenizer.nextToken(FgdToken::Word).data();
+    m_tokenizer.nextToken(FgdToken::CParenthesis);
+  }
 
   if (kdl::ci::str_is_equal(typeName, "target_destination"))
   {
@@ -621,6 +628,15 @@ PropertyDefinition FgdParser::parsePropertyDefinition(ParserStatus& status)
   {
     return parseTargetDestinationPropertyDefinition(
       status, std::move(propertyKey), /* list = */ true);
+  }
+  if (kdl::ci::str_is_equal(typeName, "target_poses"))
+  {
+    return parseTargetDestinationPropertyDefinition(
+      status,
+      std::move(propertyKey),
+      /* list = */ true,
+      /* poses = */ true,
+      typeArgument);
   }
   if (kdl::ci::str_is_equal(typeName, "target_source"))
   {
@@ -684,7 +700,11 @@ PropertyDefinition FgdParser::parseTargetSourcePropertyDefinition(
 }
 
 PropertyDefinition FgdParser::parseTargetDestinationPropertyDefinition(
-  ParserStatus& status, std::string propertyKey, const bool list)
+  ParserStatus& status,
+  std::string propertyKey,
+  const bool list,
+  const bool poses,
+  std::string poseClassname)
 {
   const auto readOnly = parseReadOnlyFlag(status);
   auto shortDescription = parsePropertyDescription();
@@ -692,7 +712,7 @@ PropertyDefinition FgdParser::parseTargetDestinationPropertyDefinition(
   auto longDescription = parsePropertyDescription();
   return {
     std::move(propertyKey),
-    PropertyValueTypes::LinkSource{list},
+    PropertyValueTypes::LinkSource{list, poses, std::move(poseClassname)},
     std::move(shortDescription),
     std::move(longDescription),
     readOnly};

@@ -23,6 +23,7 @@
 #include "mdl/EntityDefinitionManager.h"
 #include "mdl/EntityLinkManager.h"
 #include "mdl/EntityNode.h"
+#include "mdl/EntityPoses.h"
 #include "mdl/Group.h"
 #include "mdl/GroupNode.h"
 #include "mdl/Map.h"
@@ -37,7 +38,10 @@
 #include "mdl/TagMatcher.h"
 #include "mdl/TestFactory.h"
 
+#include "kd/ranges/to.h"
 #include "kd/vector_utils.h"
+
+#include "vm/mat_ext.h"
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
@@ -444,6 +448,169 @@ TEST_CASE("Map_EntityLinks.toggleEntityLink")
     map.undoCommand();
     CHECK(unnamedTarget->entity().property(Targetname) == nullptr);
     CHECK(value(ListKey) == "existing");
+  }
+
+  SECTION("One source, several targets: link all missing, then unlink all")
+  {
+    const auto targets = std::vector<EntityNodeBase*>{namedTarget, unnamedTarget};
+    REQUIRE(toggleEntityLink(map, sources, *namedTarget, ListKey));
+    REQUIRE(value(ListKey) == "existing named");
+
+    REQUIRE(toggleEntityLinkTargets(map, *sourceNode, targets, ListKey));
+    CHECK(value(ListKey) == "existing named target_definition_1");
+
+    REQUIRE(toggleEntityLinkTargets(map, *sourceNode, targets, ListKey));
+    CHECK(value(ListKey) == "existing");
+
+    // one undo step brings both links back
+    map.undoCommand();
+    CHECK(value(ListKey) == "existing named target_definition_1");
+  }
+}
+
+TEST_CASE("Map_EntityLinks.poses")
+{
+  using namespace EntityPropertyKeys;
+
+  auto fixture = MapFixture{};
+  auto& map = fixture.create();
+
+  constexpr auto platformClassname = "platform_definition";
+  constexpr auto poseClass = "pose_definition";
+  const auto PosesKey = std::string{"poses"};
+  const auto StopsKey = std::string{"stops"};
+
+  map.entityDefinitionManager().setDefinitions(
+    {{platformClassname,
+      {},
+      {},
+      {
+        {Angles, PropertyValueTypes::String{}, {}, {}},
+        {PosesKey, PropertyValueTypes::LinkSource{true, true, poseClass}, {}, {}},
+        {StopsKey, PropertyValueTypes::LinkSource{true, true}, {}, {}},
+      }},
+     {poseClass,
+      {},
+      {},
+      {
+        {Targetname, PropertyValueTypes::LinkTarget{}, {}, {}},
+        {Angles, PropertyValueTypes::String{}, {}, {}},
+      },
+      PointEntityDefinition{vm::bbox3d{8.0}, {}, {}}}});
+
+  auto* platform = static_cast<EntityNode*>(addNode(
+    map,
+    parentForNodes(map),
+    std::make_unique<EntityNode>(Entity{{{Classname, platformClassname}}})));
+  addNode(map, *platform, createBrushNode(map));
+  const auto center = platform->logicalBounds().center();
+
+  SECTION("The first pose starts tracking the platform's frame")
+  {
+    auto* pose = createEntityPose(map, *platform, PosesKey);
+    REQUIRE(pose);
+    CHECK(*pose->entity().property(Targetname) == "pose_definition_1");
+    CHECK(pose->entity().origin() == center);
+    CHECK(*pose->entity().property(Angles) == "0 0 0");
+    CHECK(*platform->entity().property(PosesKey) == "pose_definition_1");
+    CHECK(platform->entity().origin() == center);
+    CHECK(*platform->entity().property(Angles) == "0 0 0");
+    CHECK(map.entityLinkManager().hasLink(*platform, *pose, PosesKey));
+
+    // one undo step
+    map.undoCommand();
+    CHECK(platform->entity().property(PosesKey) == nullptr);
+    CHECK_FALSE(platform->entity().hasProperty(Origin));
+    CHECK(map.findNodes<EntityNode>("pose_definition_1").empty());
+  }
+
+  SECTION("Poses record where the platform is moved, and it can move back")
+  {
+    auto* first = createEntityPose(map, *platform, PosesKey);
+    REQUIRE(first);
+
+    const auto move = vm::translation_matrix(center + vm::vec3d{64, 0, 0})
+                      * vm::rotation_matrix(0.0, 0.0, vm::to_radians(90.0))
+                      * vm::translation_matrix(-center);
+    selectNodes(map, platform->children() | kdl::ranges::to<std::vector>());
+    REQUIRE(transformSelection(map, "Move", move));
+    CHECK(vm::is_equal(platform->entity().origin(), center + vm::vec3d{64, 0, 0}, 0.001));
+
+    auto* second = createEntityPose(map, *platform, PosesKey);
+    REQUIRE(second);
+    CHECK(*second->entity().property(Angles) == *platform->entity().property(Angles));
+    CHECK(
+      *platform->entity().property(PosesKey) == "pose_definition_1 pose_definition_2");
+
+    // The platform is at the second pose; the first is where it was.
+    const auto offsets = poseOffsets(*platform, map.entityLinkManager());
+    REQUIRE(offsets.size() == 2);
+    CHECK(offsets[0].first == first);
+    CHECK(vm::is_equal(offsets[0].second, *vm::invert(move), 0.001));
+    CHECK(offsets[1].first == second);
+    CHECK(vm::is_equal(offsets[1].second, vm::mat4x4d::identity(), 0.001));
+
+    REQUIRE(moveEntityToPose(map, *platform, *first));
+    CHECK(vm::is_equal(platform->entity().origin(), center, 0.001));
+    CHECK(vm::is_equal(platform->logicalBounds().center(), center, 0.001));
+    CHECK(vm::is_equal(
+      poseOffsets(*platform, map.entityLinkManager())[0].second,
+      vm::mat4x4d::identity(),
+      0.001));
+  }
+
+  SECTION("Poses can be reordered, removed and cleared")
+  {
+    auto* p1 = createEntityPose(map, *platform, PosesKey);
+    auto* p2 = createEntityPose(map, *platform, PosesKey);
+    auto* p3 = createEntityPose(map, *platform, PosesKey);
+    REQUIRE((p1 && p2 && p3));
+    const auto list = [&] { return *platform->entity().property(PosesKey); };
+    REQUIRE(list() == "pose_definition_1 pose_definition_2 pose_definition_3");
+
+    CHECK(moveEntityPose(map, *platform, PosesKey, *p3, -1));
+    CHECK(list() == "pose_definition_1 pose_definition_3 pose_definition_2");
+    CHECK_FALSE(moveEntityPose(map, *platform, PosesKey, *p1, -1));
+
+    // a pose another entity also lists is unlinked, not deleted
+    auto* other = static_cast<EntityNode*>(addNode(
+      map,
+      parentForNodes(map),
+      std::make_unique<EntityNode>(Entity{{
+        {Classname, platformClassname},
+        {PosesKey, "pose_definition_1"},
+      }})));
+    addNode(map, *other, createBrushNode(map));
+
+    CHECK(removeEntityPoses(map, *platform, PosesKey, {"pose_definition_3"}));
+    CHECK(list() == "pose_definition_1 pose_definition_2");
+    CHECK(map.findNodes<EntityNode>("pose_definition_3").empty());
+
+    CHECK(clearEntityPoses(map, *platform, PosesKey));
+    CHECK(list().empty());
+    CHECK(map.findNodes<EntityNode>("pose_definition_2").empty());
+    CHECK_FALSE(map.findNodes<EntityNode>("pose_definition_1").empty());
+
+    // one undo step brings the cleared poses back
+    map.undoCommand();
+    CHECK(list() == "pose_definition_1 pose_definition_2");
+    CHECK_FALSE(map.findNodes<EntityNode>("pose_definition_2").empty());
+  }
+
+  SECTION("A pose list only links its pose class")
+  {
+    auto* pose = createEntityPose(map, *platform, PosesKey);
+    REQUIRE(pose);
+    CHECK(canLinkEntity(*platform, PosesKey, *pose));
+    CHECK_FALSE(canLinkEntity(*platform, PosesKey, *platform));
+    CHECK(canLinkEntity(*platform, StopsKey, *platform));    // no class named: anything
+    CHECK_FALSE(canLinkEntity(*platform, Classname, *pose)); // not a link property
+  }
+
+  SECTION("Without a pose classname, an empty list can't make a pose")
+  {
+    CHECK(poseClassname(map, *platform, StopsKey).empty());
+    CHECK(createEntityPose(map, *platform, StopsKey) == nullptr);
   }
 }
 

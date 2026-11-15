@@ -42,7 +42,9 @@
 #include "mdl/EntityDefinitionGroup.h"
 #include "mdl/EntityDefinitionManager.h"
 #include "mdl/EntityDefinitionUtils.h"
+#include "mdl/EntityLinkManager.h"
 #include "mdl/EntityNode.h"
+#include "mdl/EntityPoses.h"
 #include "mdl/EntityProperties.h"
 #include "mdl/GameConfig.h"
 #include "mdl/GameInfo.h"
@@ -91,6 +93,7 @@
 #include "kd/ranges/to.h"
 #include "kd/string_compare.h"
 #include "kd/string_format.h"
+#include "kd/string_utils.h"
 #include "kd/vector_utils.h"
 
 #include "vm/polygon.h"
@@ -1349,6 +1352,7 @@ void MapViewBase::showPopupMenuLater()
         canSelectEntitiesWithClassname(map, classname));
 
       addLinkActions(menu, *entityNode);
+      addPoseActions(menu, *entityNode);
 
       menu.addSeparator();
     }
@@ -1395,6 +1399,85 @@ void MapViewBase::showPopupMenuLater()
   mouseMoveEvent(&mouseEvent);
 }
 
+void MapViewBase::addPoseActions(QMenu& menu, mdl::EntityNodeBase& entityNode)
+{
+  auto& map = m_document.map();
+
+  // On a brush entity with pose lists: record where it is now, or clear the list.
+  if (auto* brushEntity = dynamic_cast<mdl::EntityNode*>(&entityNode);
+      brushEntity && brushEntity->hasChildren())
+  {
+    for (const auto* definition : mdl::getPoseListPropertyDefinitions(*brushEntity))
+    {
+      const auto key = definition->key;
+      const auto qKey = QString::fromStdString(key);
+      auto* createAction =
+        menu.addAction(tr("Create pose (%1)").arg(qKey), this, [&map, brushEntity, key] {
+          mdl::createEntityPose(map, *brushEntity, key);
+        });
+      createAction->setEnabled(!mdl::poseClassname(map, *brushEntity, key).empty());
+
+      const auto* value = brushEntity->entity().property(key);
+      auto* clearAction =
+        menu.addAction(tr("Clear poses (%1)").arg(qKey), this, [&map, brushEntity, key] {
+          mdl::clearEntityPoses(map, *brushEntity, key);
+        });
+      clearAction->setEnabled(value && !value->empty());
+    }
+  }
+
+  // On a pose: one submenu per entity that lists it.
+  const auto* poseName =
+    entityNode.entity().property(mdl::EntityPropertyKeys::Targetname);
+  for (const auto& linkEnd : map.entityLinkManager().linksTo(entityNode)
+                               | std::views::values | std::views::join)
+  {
+    auto* owner = dynamic_cast<mdl::EntityNode*>(linkEnd.node);
+    const auto key = linkEnd.propertyKey;
+    if (
+      !poseName || !owner
+      || !std::ranges::any_of(
+        mdl::getPoseListPropertyDefinitions(*owner),
+        [&](const auto* definition) { return definition->key == key; }))
+    {
+      continue;
+    }
+
+    const auto names = kdl::str_split(*owner->entity().property(key), " ");
+    const auto index = std::ranges::find(names, *poseName) - names.begin();
+    const auto* ownerName = owner->entity().property(mdl::EntityPropertyKeys::Targetname);
+
+    auto* poseMenu = menu.addMenu(
+      tr("%1 pose %2 of %3 (%4)")
+        .arg(QString::fromStdString(ownerName ? *ownerName : owner->entity().classname()))
+        .arg(index + 1)
+        .arg(names.size())
+        .arg(QString::fromStdString(key)));
+    poseMenu->addAction(tr("Move platform here"), this, [&map, owner, &entityNode] {
+      mdl::moveEntityToPose(map, *owner, entityNode);
+    });
+    poseMenu
+      ->addAction(
+        tr("Move earlier"),
+        this,
+        [&map, owner, key, &entityNode] {
+          mdl::moveEntityPose(map, *owner, key, entityNode, -1);
+        })
+      ->setEnabled(index > 0);
+    poseMenu
+      ->addAction(
+        tr("Move later"),
+        this,
+        [&map, owner, key, &entityNode] {
+          mdl::moveEntityPose(map, *owner, key, entityNode, 1);
+        })
+      ->setEnabled(index + 1 < std::ssize(names));
+    poseMenu->addAction(tr("Remove pose"), this, [&map, owner, key, name = *poseName] {
+      mdl::removeEntityPoses(map, *owner, key, {name});
+    });
+  }
+}
+
 void MapViewBase::addLinkActions(QMenu& menu, mdl::EntityNodeBase& targetNode)
 {
   auto& map = m_document.map();
@@ -1410,27 +1493,61 @@ void MapViewBase::addLinkActions(QMenu& menu, mdl::EntityNodeBase& targetNode)
     }
   }
 
-  // One action per link property; sources without that property are left alone.
+  const auto displayName = [](const mdl::EntityNodeBase& node) {
+    const auto* name = node.entity().property(mdl::EntityPropertyKeys::Targetname);
+    return QString::fromStdString(name ? *name : node.entity().classname());
+  };
+
+  // fork: the other way round too, so a selected platform can be linked from the
+  // button under the cursor: the entity under the cursor is the source, the selected
+  // entities its targets.
+  if (!sourceNodes.empty())
+  {
+    const auto targetsName = sourceNodes.size() == 1
+                               ? displayName(*sourceNodes.front())
+                               : tr("%1 selected").arg(sourceNodes.size());
+    for (const auto* definition :
+         mdl::getLinkSourcePropertyDefinitions(targetNode.entity().definition()))
+    {
+      const auto key = definition->key;
+      if (!std::ranges::all_of(sourceNodes, [&](const auto* node) {
+            return mdl::canLinkEntity(targetNode, key, *node);
+          }))
+      {
+        continue;
+      }
+      auto* action = menu.addAction(
+        tr("Link %1.%2 → %3")
+          .arg(displayName(targetNode))
+          .arg(QString::fromStdString(key))
+          .arg(targetsName),
+        this,
+        [&map, &targetNode, sourceNodes, key] {
+          mdl::toggleEntityLinkTargets(map, targetNode, sourceNodes, key);
+        });
+      action->setCheckable(true);
+      action->setChecked(std::ranges::all_of(sourceNodes, [&](const auto* node) {
+        return mdl::isEntityLinked({&targetNode}, *node, key);
+      }));
+    }
+  }
+
+  // One action per link property; sources without that property, or that can't link
+  // this target (a pose list and a non-pose), are left alone.
   auto sourcesByKey = std::map<std::string, std::vector<mdl::EntityNodeBase*>>{};
   for (auto* sourceNode : sourceNodes)
   {
     for (const auto* definition :
          mdl::getLinkSourcePropertyDefinitions(sourceNode->entity().definition()))
     {
-      sourcesByKey[definition->key].push_back(sourceNode);
+      if (mdl::canLinkEntity(*sourceNode, definition->key, targetNode))
+      {
+        sourcesByKey[definition->key].push_back(sourceNode);
+      }
     }
   }
 
-  if (sourcesByKey.empty())
-  {
-    return;
-  }
-
-  const auto targetName = QString::fromStdString(
-    targetNode.entity().property(mdl::EntityPropertyKeys::Targetname)
-      ? *targetNode.entity().property(mdl::EntityPropertyKeys::Targetname)
-      : targetNode.entity().classname());
-
+  const auto targetName = displayName(targetNode);
   for (const auto& [key, sources] : sourcesByKey)
   {
     auto* action = menu.addAction(

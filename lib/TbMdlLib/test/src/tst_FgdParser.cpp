@@ -209,6 +209,45 @@ TEST_CASE("FgdParser")
         });
     }
 
+    SECTION("parseLinkListTypes")
+    {
+      const auto file = R"-(
+    @SolidClass = func_moving_platform : "Platform"
+    [
+       target_platforms(target_destinations) : "Platforms"
+       poses(target_poses, platform_pose) : "Poses"
+       stops(target_poses) : "Stops"
+    ])-";
+
+      auto parser = FgdParser{file, RgbaF{1.0f, 1.0f, 1.0f, 1.0f}};
+      auto status = TestParserStatus{};
+
+      CHECK(
+        parser.parseDefinitions(status)
+        == std::vector<mdl::EntityDefinition>{
+          {
+            "func_moving_platform",
+            RgbaF{1.0f, 1.0f, 1.0f, 1.0f},
+            "Platform",
+            {
+              {"target_platforms",
+               mdl::PropertyValueTypes::LinkSource{.list = true},
+               "Platforms",
+               ""},
+              {"poses",
+               mdl::PropertyValueTypes::LinkSource{
+                 .list = true, .poses = true, .poseClassname = "platform_pose"},
+               "Poses",
+               ""},
+              {"stops",
+               mdl::PropertyValueTypes::LinkSource{.list = true, .poses = true},
+               "Stops",
+               ""},
+            },
+          },
+        });
+    }
+
     SECTION("parsePointClass")
     {
       const auto file = R"(

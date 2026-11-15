@@ -64,11 +64,12 @@ private:
 
   bool m_valid = false;
   bool m_alwaysOnTop = false;
+  bool m_drawArrows = true;
 
 public:
   // alwaysOnTop draws the links fully opaque through all geometry instead of fading
-  // their occluded parts.
-  explicit LinkRenderer(bool alwaysOnTop = false);
+  // their occluded parts. drawArrows marks each line's direction.
+  explicit LinkRenderer(bool alwaysOnTop = false, bool drawArrows = true);
 
   void render(RenderContext& renderContext, RenderBatch& renderBatch);
   void invalidate();

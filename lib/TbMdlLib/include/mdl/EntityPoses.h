@@ -1,0 +1,73 @@
+/*
+ This file is part of TrenchBroom.
+
+ TrenchBroom is free software: you can redistribute it and/or modify
+ it under the terms of the GNU General Public License as published by
+ the Free Software Foundation, either version 3 of the License, or
+ (at your option) any later version.
+
+ TrenchBroom is distributed in the hope that it will be useful,
+ but WITHOUT ANY WARRANTY; without even the implied warranty of
+ MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ GNU General Public License for more details.
+
+ You should have received a copy of the GNU General Public License
+ along with TrenchBroom. If not, see <http://www.gnu.org/licenses/>.
+ */
+
+#pragma once
+
+#include "vm/mat.h"
+#include "vm/vec.h"
+
+#include <string>
+#include <utility>
+#include <vector>
+
+// fork: poses of a brush entity (a moving platform).
+//
+// The entity lists point entities in `target_poses` properties. It tracks where it is
+// built in its own `origin` and `angles` properties (its frame), which move with it. It
+// starts at the first pose of its first non-empty list, and each pose moves it from
+// there by T(pose) * T(first pose of that list)^-1. The game applies the same
+// transforms, so ghosts drawn with poseOffsets() show where the game will put it.
+
+namespace tb::mdl
+{
+class EntityLinkManager;
+class EntityNode;
+class EntityNodeBase;
+struct PropertyDefinition;
+
+// Where a point entity is and which way it faces: its origin and rotation.
+vm::mat4x4d poseTransform(const EntityNodeBase& node);
+
+// Where a brush entity is and which way it faces: its `origin` (else the center of its
+// bounds) and `angles`.
+vm::mat4x4d entityFrame(const EntityNode& entityNode);
+
+// The pivot a brush entity gets when it has no `origin` yet: the center of its brushes
+// textured `origin`, else the center of its bounds.
+vm::vec3d defaultPivot(const EntityNode& entityNode);
+
+std::vector<const PropertyDefinition*> getPoseListPropertyDefinitions(
+  const EntityNodeBase& entityNode);
+
+// The poses named in the given property, in order. Names that don't resolve are skipped.
+std::vector<EntityNodeBase*> listedPoses(
+  const EntityNodeBase& entityNode,
+  const EntityLinkManager& entityLinkManager,
+  const std::string& key);
+
+// Whether the target is one of the source's poses.
+bool isPoseLink(const EntityNodeBase& sourceNode, const EntityNodeBase& targetNode);
+
+// Whether some entity lists this one as a pose.
+bool isPose(const EntityNodeBase& node, const EntityLinkManager& entityLinkManager);
+
+// Every listed pose with the transform that moves the entity from where it is built to
+// that pose. Empty if the entity lists no poses.
+std::vector<std::pair<const EntityNodeBase*, vm::mat4x4d>> poseOffsets(
+  const EntityNode& entityNode, const EntityLinkManager& entityLinkManager);
+
+} // namespace tb::mdl

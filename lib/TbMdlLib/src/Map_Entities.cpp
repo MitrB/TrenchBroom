@@ -24,7 +24,9 @@
 #include "mdl/EntityColorPropertyValue.h"
 #include "mdl/EntityDefinition.h"
 #include "mdl/EntityDefinitionUtils.h"
+#include "mdl/EntityLinkManager.h"
 #include "mdl/EntityNode.h"
+#include "mdl/EntityPoses.h"
 #include "mdl/EntityProperties.h"
 #include "mdl/GameInfo.h"
 #include "mdl/LinkedGroupUtils.h"
@@ -41,10 +43,12 @@
 #include "kd/contracts.h"
 #include "kd/overload.h"
 #include "kd/ranges/contains.h"
+#include "kd/ranges/to.h"
 #include "kd/string_utils.h"
 
 #include <algorithm>
 #include <memory>
+#include <ranges>
 
 namespace tb::mdl
 {
@@ -565,6 +569,216 @@ bool toggleEntityLink(
   });
 
   if (!updated)
+  {
+    transaction.cancel();
+    return false;
+  }
+  return transaction.commit();
+}
+
+bool canLinkEntity(
+  const EntityNodeBase& sourceNode,
+  const std::string& sourceKey,
+  const EntityNodeBase& targetNode)
+{
+  const auto* definition =
+    getPropertyDefinition(sourceNode.entity().definition(), sourceKey);
+  const auto* linkSource =
+    definition ? std::get_if<PropertyValueTypes::LinkSource>(&definition->valueType)
+               : nullptr;
+  return linkSource
+         && (!linkSource->poses || linkSource->poseClassname.empty()
+             || linkSource->poseClassname == targetNode.entity().classname());
+}
+
+bool toggleEntityLinkTargets(
+  Map& map,
+  EntityNodeBase& sourceNode,
+  const std::vector<EntityNodeBase*>& targetNodes,
+  const std::string& sourceKey)
+{
+  const auto allLinked = std::ranges::all_of(targetNodes, [&](const auto* targetNode) {
+    return isEntityLinked({&sourceNode}, *targetNode, sourceKey);
+  });
+
+  auto transaction = Transaction{map, allLinked ? "Unlink Entities" : "Link Entities"};
+  for (auto* targetNode : targetNodes)
+  {
+    // Toggle only the ones that differ: unlink all, or link the missing ones.
+    if (
+      isEntityLinked({&sourceNode}, *targetNode, sourceKey) == allLinked
+      && !toggleEntityLink(map, {&sourceNode}, *targetNode, sourceKey))
+    {
+      transaction.cancel();
+      return false;
+    }
+  }
+  return transaction.commit();
+}
+
+std::string poseClassname(
+  const Map& map, const EntityNode& entityNode, const std::string& poseListKey)
+{
+  const auto* definition =
+    getPropertyDefinition(entityNode.entity().definition(), poseListKey);
+  const auto* linkSource =
+    definition ? std::get_if<PropertyValueTypes::LinkSource>(&definition->valueType)
+               : nullptr;
+  if (!linkSource || !linkSource->poses)
+  {
+    return {};
+  }
+  if (!linkSource->poseClassname.empty())
+  {
+    return linkSource->poseClassname;
+  }
+  const auto poses = listedPoses(entityNode, map.entityLinkManager(), poseListKey);
+  return poses.empty() ? std::string{} : poses.back()->entity().classname();
+}
+
+EntityNode* createEntityPose(
+  Map& map, EntityNode& entityNode, const std::string& poseListKey)
+{
+  const auto classname = poseClassname(map, entityNode, poseListKey);
+  if (classname.empty())
+  {
+    return nullptr;
+  }
+
+  // The entity starts tracking its frame on its first pose.
+  const auto& entity = entityNode.entity();
+  const auto hasOrigin = entity.hasProperty(EntityPropertyKeys::Origin);
+  const auto origin = hasOrigin ? entity.origin() : defaultPivot(entityNode);
+  const auto* anglesValue = entity.property(EntityPropertyKeys::Angles);
+  const auto angles = anglesValue ? *anglesValue : std::string{"0 0 0"};
+
+  const auto name = makeUniqueLinkName(map, classname);
+  auto pose = Entity{{
+    {EntityPropertyKeys::Classname, classname},
+    {EntityPropertyKeys::Targetname, name},
+    {EntityPropertyKeys::Angles, angles},
+  }};
+  pose.setOrigin(origin);
+
+  auto transaction = Transaction{map, "Create Pose"};
+  auto* poseNode =
+    addNode(map, parentForNodes(map), std::make_unique<EntityNode>(std::move(pose)));
+  if (!poseNode || !updateEntities(map, {&entityNode}, [&](Entity& updated) {
+        if (!hasOrigin)
+        {
+          updated.setOrigin(origin);
+        }
+        if (!anglesValue)
+        {
+          updated.addOrUpdateProperty(EntityPropertyKeys::Angles, angles);
+        }
+        const auto* value = updated.property(poseListKey);
+        auto names = value ? kdl::str_split(*value, " ") : std::vector<std::string>{};
+        names.push_back(name);
+        updated.addOrUpdateProperty(
+          poseListKey, kdl::str_join(names.begin(), names.end(), " "));
+      }))
+  {
+    transaction.cancel();
+    return nullptr;
+  }
+  return transaction.commit() ? static_cast<EntityNode*>(poseNode) : nullptr;
+}
+
+bool moveEntityToPose(Map& map, EntityNode& entityNode, const EntityNodeBase& poseNode)
+{
+  for (const auto& [pose, offset] : poseOffsets(entityNode, map.entityLinkManager()))
+  {
+    if (pose == &poseNode)
+    {
+      auto transaction = Transaction{map, "Move to Pose"};
+      deselectAll(map);
+      selectNodes(map, entityNode.children() | kdl::ranges::to<std::vector>());
+      if (!transformSelection(map, "Move to Pose", offset))
+      {
+        transaction.cancel();
+        return false;
+      }
+      return transaction.commit();
+    }
+  }
+  return false;
+}
+
+bool removeEntityPoses(
+  Map& map,
+  EntityNode& entityNode,
+  const std::string& poseListKey,
+  const std::vector<std::string>& names)
+{
+  if (!entityNode.entity().property(poseListKey) || names.empty())
+  {
+    return false;
+  }
+  const auto poses = listedPoses(entityNode, map.entityLinkManager(), poseListKey);
+
+  auto transaction = Transaction{map, "Remove Poses"};
+  if (!updateEntities(map, {&entityNode}, [&](Entity& entity) {
+        auto kept = kdl::str_split(*entity.property(poseListKey), " ");
+        std::erase_if(
+          kept, [&](const auto& name) { return kdl::ranges::contains(names, name); });
+        entity.addOrUpdateProperty(
+          poseListKey, kdl::str_join(kept.begin(), kept.end(), " "));
+      }))
+  {
+    transaction.cancel();
+    return false;
+  }
+
+  // Delete the removed poses unless another entity still lists them.
+  auto unused = std::vector<Node*>{};
+  for (auto* pose : poses)
+  {
+    const auto& links = map.entityLinkManager().linksTo(*pose);
+    if (
+      kdl::ranges::contains(names, linkName(*pose))
+      && std::ranges::all_of(
+        links | std::views::values, [](const auto& ends) { return ends.empty(); }))
+    {
+      unused.push_back(pose);
+    }
+  }
+  if (!unused.empty())
+  {
+    removeNodes(map, unused);
+  }
+  return transaction.commit();
+}
+
+bool clearEntityPoses(Map& map, EntityNode& entityNode, const std::string& poseListKey)
+{
+  const auto* value = entityNode.entity().property(poseListKey);
+  return value
+         && removeEntityPoses(map, entityNode, poseListKey, kdl::str_split(*value, " "));
+}
+
+bool moveEntityPose(
+  Map& map,
+  EntityNode& entityNode,
+  const std::string& poseListKey,
+  const EntityNodeBase& poseNode,
+  const int offset)
+{
+  const auto* value = entityNode.entity().property(poseListKey);
+  auto names = value ? kdl::str_split(*value, " ") : std::vector<std::string>{};
+  const auto from = std::ranges::find(names, linkName(poseNode)) - names.begin();
+  const auto to = from + offset;
+  if (from == std::ssize(names) || to < 0 || to >= std::ssize(names))
+  {
+    return false;
+  }
+  std::swap(names[size_t(from)], names[size_t(to)]);
+
+  auto transaction = Transaction{map, "Reorder Poses"};
+  if (!updateEntities(map, {&entityNode}, [&](Entity& entity) {
+        entity.addOrUpdateProperty(
+          poseListKey, kdl::str_join(names.begin(), names.end(), " "));
+      }))
   {
     transaction.cancel();
     return false;

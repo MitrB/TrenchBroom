@@ -80,4 +80,69 @@ bool toggleEntityLink(
   EntityNodeBase& targetNode,
   const std::string& sourceKey);
 
+/**
+ * Whether the target may be linked through the source's link property: anything for a
+ * plain link, but only the pose classname for a pose list that names one.
+ */
+bool canLinkEntity(
+  const EntityNodeBase& sourceNode,
+  const std::string& sourceKey,
+  const EntityNodeBase& targetNode);
+
+/**
+ * Links the source to every target through the given property, or unlinks them all if
+ * they are all linked already. One undoable step.
+ */
+bool toggleEntityLinkTargets(
+  Map& map,
+  EntityNodeBase& sourceNode,
+  const std::vector<EntityNodeBase*>& targetNodes,
+  const std::string& sourceKey);
+
+/**
+ * The classname a new pose in the given pose list gets: the one the FGD names, else the
+ * classname of the last listed pose. Empty if neither is known.
+ */
+std::string poseClassname(
+  const Map& map, const EntityNode& entityNode, const std::string& poseListKey);
+
+/**
+ * Records where the brush entity is now as a new pose: a point entity at its frame (see
+ * EntityPoses.h) under a new unique name, appended to the pose list. On the first pose
+ * the entity gets an `origin` and `angles` to track its frame. One undoable step.
+ */
+EntityNode* createEntityPose(
+  Map& map, EntityNode& entityNode, const std::string& poseListKey);
+
+/**
+ * Moves and turns the brush entity to the given pose, the way its ghost there shows.
+ * Selects the entity. One undoable step.
+ */
+bool moveEntityToPose(Map& map, EntityNode& entityNode, const EntityNodeBase& poseNode);
+
+/**
+ * Removes the named poses from the pose list and deletes those no other entity lists.
+ * One undoable step.
+ */
+bool removeEntityPoses(
+  Map& map,
+  EntityNode& entityNode,
+  const std::string& poseListKey,
+  const std::vector<std::string>& names);
+
+/**
+ * Empties the pose list, deleting the poses no other entity lists. One undoable step.
+ */
+bool clearEntityPoses(Map& map, EntityNode& entityNode, const std::string& poseListKey);
+
+/**
+ * Moves the pose `offset` places earlier (negative) or later in the pose list.
+ */
+bool moveEntityPose(
+  Map& map,
+  EntityNode& entityNode,
+  const std::string& poseListKey,
+  const EntityNodeBase& poseNode,
+  int offset);
+
 } // namespace tb::mdl

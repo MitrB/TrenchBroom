@@ -721,6 +721,28 @@ TEST_CASE("EntityTest")
       CHECK(entity.rotation() == vm::mat4x4d::identity());
     }
 
+    SECTION("Brush entity origin moves with the entity")
+    {
+      entity.setClassname("some_class");
+      entity.setPointEntity(false);
+
+      const auto transform = vm::translation_matrix(vm::vec3d{0, 0, 8})
+                             * vm::rotation_matrix(0.0, 0.0, vm::to_radians(90.0));
+
+      SECTION("Without an origin")
+      {
+        entity.transform(transform, true);
+        CHECK_FALSE(entity.hasProperty(EntityPropertyKeys::Origin));
+      }
+
+      SECTION("With an origin")
+      {
+        entity.setOrigin(vm::vec3d{10, 20, 30});
+        entity.transform(transform, true);
+        CHECK(vm::is_equal(entity.origin(), vm::vec3d{-20, 10, 38}, 0.0001));
+      }
+    }
+
     SECTION("Rotate - without offset")
     {
       entity.setClassname("some_class");

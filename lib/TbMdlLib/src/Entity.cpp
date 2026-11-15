@@ -482,6 +482,12 @@ void Entity::transform(const vm::mat4x4d& transformation, const bool updateAngle
       setOrigin(transformedCenter - offset);
     }
   }
+  else if (hasProperty(EntityPropertyKeys::Origin))
+  {
+    // fork: a brush entity's origin moves with its brushes, so it keeps tracking where
+    // the entity is (poses, see EntityPoses.h)
+    setOrigin(transformation * origin());
+  }
 
   // applying rotation has side effects (e.g. normalizing "angles")
   // so only do it if there is actually some rotation.

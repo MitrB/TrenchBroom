@@ -24,7 +24,9 @@
 #include "mdl/BezierPatch.h"
 #include "mdl/BrushFace.h"
 #include "mdl/BrushNode.h"
+#include "mdl/EntityLinkManager.h"
 #include "mdl/EntityNode.h"
+#include "mdl/EntityPoses.h"
 #include "mdl/Grid.h"
 #include "mdl/GroupNode.h"
 #include "mdl/HitAdapter.h"
@@ -224,7 +226,20 @@ mdl::PickResult MapView3D::pick(const vm::ray3d& pickRay) const
   auto pickResult = mdl::PickResult::byDistance();
 
   mdl::pick(map, pickRay, pickResult);
-  return pickResult;
+
+  // fork: poses are drawn over all geometry, so they are hit first even when occluded.
+  auto result = mdl::PickResult::byDistance();
+  for (const auto& hit : pickResult.all())
+  {
+    auto* entityNode = hit.type() == mdl::EntityNode::EntityHitType
+                         ? hit.target<mdl::EntityNode*>()
+                         : nullptr;
+    result.addHit(
+      entityNode && mdl::isPose(*entityNode, map.entityLinkManager())
+        ? mdl::Hit{hit.type(), 0.0, hit.hitPoint(), entityNode}
+        : hit);
+  }
+  return result;
 }
 
 void MapView3D::updateViewport(

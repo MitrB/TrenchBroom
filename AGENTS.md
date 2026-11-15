@@ -1,5 +1,52 @@
 # TrenchBroom Coding Agent Guidance
 
+## DBYTM fork
+This checkout is a fork tailored as the map editor for the DBYTM Godot game (sibling
+checkout `../dbytm`, see its `AGENTS.md`). Maps are imported into Godot by a modified
+func_godot vendored in that repo.
+- Branches: `master` tracks upstream TrenchBroom; fork work lives on `dbytm-tools`.
+  Keep fork changes as small, self-contained commits so the branch can be rebased onto
+  new upstream releases.
+- Fork changes so far:
+  - Entity links: a link source value can be a space-separated list of names
+    (`EntityLinkManager`, `NodeIndex` indexes each word).
+  - FGD type `target_destinations`: a link source holding a list
+    (`PropertyValueTypes::LinkSource::list`). func_godot writes it for
+    `link_list_properties`; stock TrenchBroom can't parse it.
+  - `toggleEntityLink` / `isEntityLinked` (`Map_Entities`) and the 3D view context menu
+    entries (`MapViewBase::addLinkActions`), both directions: "Link <property> →
+    <entity under cursor>" for the selected entities, and "Link <entity under
+    cursor>.<property> → <selection>" (`toggleEntityLinkTargets`). Pose lists only
+    offer their pose class (`canLinkEntity`).
+  - Entity links drawn last, fuchsia, over all geometry (`LinkRenderer` `alwaysOnTop`).
+  - A missing material palette no longer stops all materials from loading.
+  - Poses (`mdl/EntityPoses.h` explains the model): FGD type
+    `target_poses, <pose classname>` (`LinkSource::poses`/`poseClassname`, written for
+    func_godot's `pose_list_properties`) lists pose entities of a brush entity. A brush
+    entity's `origin` now moves with it (`Entity::transform`), so with `angles` it
+    tracks its own frame. `PoseGhostRenderer` draws each entity's path through its
+    poses in order (replacing the entity link lines for pose lists, see
+    `isPoseLink`), and for the selected entity wireframe ghosts at its poses
+    (`poseOffsets()`) plus pose numbers. The game applies the same transforms.
+    Paths, pose boxes and ghosts draw over all geometry, and `MapView3D::pick` sorts
+    pose hits first (`isPose`), so an occluded pose is still clickable.
+  - 3D view context menu (`MapViewBase::addPoseActions`): on the entity, "Create pose"
+    (`createEntityPose`) and "Clear poses" (`clearEntityPoses`); on a pose, a submenu
+    per owner: move it here (`moveEntityToPose`), move earlier/later
+    (`moveEntityPose`), remove (`removeEntityPoses`, deletes poses no one else lists).
+- Patched dependencies: if a CMake reconfigure fails with "Reversed (or previously
+  applied) patch detected", reset that checkout (`git -C build/_deps/<name>-src
+  checkout -- .`) and build again.
+- The DBYTM game config and FGD aren't in this repo. They're exported from Godot by
+  func_godot; `build/app/TrenchBroom/games/DBYTM` is a directory junction to the export
+  folder. Recreate it after a clean build.
+- Windows build (Qt 6.10.3 from aqtinstall in `C:\Qt`, VS 2022, Ninja), from a shell
+  where `vcvarsall.bat x64` has been run:
+  - `cmake -S . -B build -GNinja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="C:\Qt\6.10.3\msvc2022_64"`
+  - `cmake --build build --target TrenchBroom` (or a `<Name>LibTest` target)
+  - Linking fails while `TrenchBroom.exe` is running. Ask the user to close it instead
+    of killing it, since they may have unsaved map changes.
+
 ## Project structure
 - The project contains several applications under /app. The main application target is TrenchBroom.
 - Most code lives in libraries under /lib.

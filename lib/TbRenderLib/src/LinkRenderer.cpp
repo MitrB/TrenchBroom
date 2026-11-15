@@ -49,8 +49,9 @@ void addArrow(
 
 } // namespace
 
-LinkRenderer::LinkRenderer(const bool alwaysOnTop)
+LinkRenderer::LinkRenderer(const bool alwaysOnTop, const bool drawArrows)
   : m_alwaysOnTop{alwaysOnTop}
+  , m_drawArrows{drawArrows}
 {
 }
 
@@ -143,7 +144,8 @@ void LinkRenderer::renderArrows(RenderContext& renderContext)
 void LinkRenderer::validate()
 {
   auto links = getLinks();
-  auto arrows = getArrows(links);
+  auto arrows =
+    m_drawArrows ? getArrows(links) : std::vector<LinkRenderer::ArrowVertex>{};
 
   m_lines = gl::VertexArray::move(std::move(links));
   m_arrows = gl::VertexArray::move(std::move(arrows));

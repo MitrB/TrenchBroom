@@ -25,6 +25,7 @@
 #include "mdl/EntityLinkManager.h"
 #include "mdl/EntityNode.h"
 #include "mdl/EntityNodeBase.h"
+#include "mdl/EntityPoses.h"
 #include "mdl/GroupNode.h"
 #include "mdl/LayerNode.h"
 #include "mdl/Map.h"
@@ -60,6 +61,12 @@ void addLink(
   const Color& selectedColor,
   std::vector<LinkRenderer::LineVertex>& links)
 {
+  // fork: PoseGhostRenderer draws pose lists as a path in order instead
+  if (mdl::isPoseLink(sourceNode, targetNode))
+  {
+    return;
+  }
+
   const auto anySelected = sourceNode.selected() || sourceNode.descendantSelected()
                            || targetNode.selected() || targetNode.descendantSelected();
   const auto& sourceColor = anySelected ? selectedColor : defaultColor;

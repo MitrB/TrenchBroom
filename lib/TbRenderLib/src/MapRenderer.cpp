@@ -43,6 +43,7 @@
 #include "render/EntityLinkRenderer.h"
 #include "render/GroupLinkRenderer.h"
 #include "render/ObjectRenderer.h"
+#include "render/PoseGhostRenderer.h"
 #include "render/RenderBatch.h"
 #include "render/RenderContext.h"
 
@@ -200,6 +201,7 @@ MapRenderer::MapRenderer(mdl::Map& map)
   , m_lockedRenderer{createLockRenderer(m_map)}
   , m_entityDecalRenderer{createEntityDecalRenderer(m_map)}
   , m_entityLinkRenderer{std::make_unique<EntityLinkRenderer>(m_map)}
+  , m_poseGhostRenderer{std::make_unique<PoseGhostRenderer>(m_map)}
   , m_groupLinkRenderer{std::make_unique<GroupLinkRenderer>(m_map)}
 {
   connectObservers();
@@ -326,6 +328,8 @@ void MapRenderer::renderEntityLinks(
   RenderContext& renderContext, RenderBatch& renderBatch)
 {
   m_entityLinkRenderer->render(renderContext, renderBatch);
+  m_poseGhostRenderer->render(renderContext, renderBatch);
+  m_poseGhostRenderer->renderLabels(renderContext, renderBatch);
 }
 
 void MapRenderer::renderGroupLinks(RenderContext& renderContext, RenderBatch& renderBatch)
@@ -633,6 +637,7 @@ void MapRenderer::invalidateEntityDecalRenderer()
 void MapRenderer::invalidateEntityLinkRenderer()
 {
   m_entityLinkRenderer->invalidate();
+  m_poseGhostRenderer->invalidate();
 }
 
 void MapRenderer::invalidateGroupLinkRenderer()

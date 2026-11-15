@@ -38,8 +38,13 @@ struct LinkSource
 {
   // The value is a space-separated list of link names rather than a single one.
   bool list = false;
+  // The listed entities are poses of this (brush) entity, drawn as ghosts of it
+  // (see mdl/EntityPoses.h). Written `target_poses, <pose classname>`.
+  bool poses = false;
+  // The classname "Create pose" makes; empty if the FGD doesn't name one.
+  std::string poseClassname = {};
 
-  kdl_reflect_decl(LinkSource, list);
+  kdl_reflect_decl(LinkSource, list, poses, poseClassname);
 };
 
 struct LinkTarget
