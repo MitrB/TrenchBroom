@@ -29,6 +29,7 @@
 
 #include "base/Macros.h"
 #include "mdl/Entity.h"
+#include "mdl/EntityColorPropertyValue.h"
 #include "mdl/EntityDefinition.h"
 #include "mdl/EntityDefinitionManager.h"
 #include "mdl/EntityDefinitionUtils.h"
@@ -45,6 +46,7 @@
 #include "mdl/WorldNode.h"
 #include "ui/ImageUtils.h"
 #include "ui/MapDocument.h"
+#include "ui/QColorUtils.h"
 #include "ui/QStringUtils.h"
 
 #include "kd/contracts.h"
@@ -52,6 +54,8 @@
 #include "kd/flat_set.h"
 #include "kd/range_utils.h"
 #include "kd/reflection_impl.h"
+#include "kd/result.h"
+#include "kd/string_compare.h"
 #include "kd/string_compare_natural.h"
 #include "kd/string_utils.h"
 
@@ -70,6 +74,15 @@ namespace tb::ui
 {
 namespace
 {
+
+bool isColorDefinition(const mdl::PropertyDefinition* propDef)
+{
+  namespace types = mdl::PropertyValueTypes;
+  return propDef
+         && (std::holds_alternative<types::Color<RgbF>>(propDef->valueType)
+             || std::holds_alternative<types::Color<RgbB>>(propDef->valueType)
+             || std::holds_alternative<types::Color<Rgb>>(propDef->valueType));
+}
 
 bool isPropertyReadOnly(const mdl::Entity& entity, const std::string& key)
 {
@@ -619,6 +632,45 @@ int EntityPropertyModel::rowIndexForPropertyKey(const std::string& propertyKey) 
   return iRow != m_rows.end() ? int(std::distance(m_rows.begin(), iRow)) : -1;
 }
 
+std::optional<QColor> EntityPropertyModel::colorValue(const QModelIndex& index) const
+{
+  if (
+    index.column() != ColumnValue || index.row() < 0 || index.row() >= int(m_rows.size()))
+  {
+    return std::nullopt;
+  }
+
+  const auto& row = m_rows[size_t(index.row())];
+  const auto nodes = m_document.map().selection().allEntities();
+  if (
+    !isColorDefinition(mdl::selectPropertyDefinition(row.key, nodes))
+    && !kdl::cs::str_matches_glob(row.key, "*_color") && row.key != "color")
+  {
+    return std::nullopt;
+  }
+
+  return mdl::parseEntityColorPropertyValue(
+           mdl::selectEntityDefinition(nodes), row.key, row.value)
+         | kdl::transform([](const auto& value) { return toQColor(value.color); })
+         | kdl::transform_error([](const auto&) { return QColor{Qt::white}; })
+         | kdl::value();
+}
+
+void EntityPropertyModel::setColorValue(
+  const std::string& propertyKey, const QColor& color) const
+{
+  const auto nodes = m_document.map().selection().allEntities();
+  const auto* propDef = mdl::selectPropertyDefinition(propertyKey, nodes);
+  const auto isFloat =
+    propDef
+    && std::holds_alternative<mdl::PropertyValueTypes::Color<RgbF>>(propDef->valueType);
+  const auto rawColor = fromQColor(color);
+  mdl::setEntityColorProperty(
+    m_document.map(),
+    propertyKey,
+    isFloat ? Rgb{rawColor.to<RgbF>()} : Rgb{rawColor.to<RgbB>()});
+}
+
 QStringList EntityPropertyModel::getCompletions(const QModelIndex& index) const
 {
   if (index.row() < 0 || index.row() >= int(m_rows.size()))
@@ -736,6 +788,13 @@ QVariant EntityPropertyModel::data(const QModelIndex& index, const int role) con
 
   if (role == Qt::DecorationRole)
   {
+    if (index.column() == ColumnValue)
+    {
+      if (const auto color = colorValue(index))
+      {
+        return QVariant{*color};
+      }
+    }
     // lock icon
     if (index.column() == ColumnKey)
     {

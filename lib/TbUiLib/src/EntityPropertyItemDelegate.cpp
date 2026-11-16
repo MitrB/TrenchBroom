@@ -19,6 +19,7 @@
 
 #include "ui/EntityPropertyItemDelegate.h"
 
+#include <QColorDialog>
 #include <QCompleter>
 #include <QDebug>
 #include <QEvent>
@@ -47,6 +48,23 @@ EntityPropertyItemDelegate::EntityPropertyItemDelegate(
 QWidget* EntityPropertyItemDelegate::createEditor(
   QWidget* parent, const QStyleOptionViewItem& option, const QModelIndex& index) const
 {
+  // Color values open a color dialog instead of a text editor.
+  const auto sourceIndex = m_proxyModel->mapToSource(index);
+  if (const auto color = m_model->colorValue(sourceIndex))
+  {
+    const auto key = m_model->propertyKey(sourceIndex.row());
+    // Deferred: the view is still setting up the edit.
+    QTimer::singleShot(0, m_table, [model = m_model, table = m_table, key, color]() {
+      const auto newColor =
+        QColorDialog::getColor(*color, table, QObject::tr("Pick Color"));
+      if (newColor.isValid())
+      {
+        model->setColorValue(key, newColor);
+      }
+    });
+    return nullptr;
+  }
+
   auto* editor = QStyledItemDelegate::createEditor(parent, option, index);
   if (auto* lineEdit = dynamic_cast<QLineEdit*>(editor))
   {

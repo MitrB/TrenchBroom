@@ -34,6 +34,11 @@ func_godot vendored in that repo.
     (`createEntityPose`) and "Clear poses" (`clearEntityPoses`); on a pose, a submenu
     per owner: move it here (`moveEntityToPose`), move earlier/later
     (`moveEntityPose`), remove (`removeEntityPoses`, deletes poses no one else lists).
+  - Spot lights: `LightConeRenderer` draws a cone for every point entity whose
+    definition has `spot_angle` (range/angle in meters, 32 units each, color from
+    `light_color`), along its `angles`, so rotating it previews the aim.
+  - Color properties: the value cell shows a swatch, and editing it opens a color
+    dialog (`EntityPropertyModel::colorValue`, `EntityPropertyItemDelegate`).
 - Patched dependencies: if a CMake reconfigure fails with "Reversed (or previously
   applied) patch detected", reset that checkout (`git -C build/_deps/<name>-src
   checkout -- .`) and build again.

@@ -20,11 +20,13 @@
 #pragma once
 
 #include <QAbstractTableModel>
+#include <QColor>
 
 #include "kd/flat_map.h"
 #include "kd/reflection_decl.h"
 
 #include <iosfwd>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -162,6 +164,11 @@ public:
   int rowIndexForPropertyKey(const std::string& propertyKey) const;
 
   QStringList getCompletions(const QModelIndex& index) const;
+
+  // The row's color if its property is a color (by definition or key), for the swatch
+  // and the color dialog.
+  std::optional<QColor> colorValue(const QModelIndex& index) const;
+  void setColorValue(const std::string& propertyKey, const QColor& color) const;
 
 public slots:
   void updateFromMap();

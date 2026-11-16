@@ -51,6 +51,7 @@ namespace render
 class EntityDecalRenderer;
 class EntityLinkRenderer;
 class GroupLinkRenderer;
+class LightConeRenderer;
 class ObjectRenderer;
 class PoseGhostRenderer;
 class RenderBatch;
@@ -68,6 +69,7 @@ private:
   std::unique_ptr<EntityLinkRenderer> m_entityLinkRenderer;
   // Drawn and invalidated together with the entity links.
   std::unique_ptr<PoseGhostRenderer> m_poseGhostRenderer;
+  std::unique_ptr<LightConeRenderer> m_lightConeRenderer;
   std::unique_ptr<GroupLinkRenderer> m_groupLinkRenderer;
 
   enum class Renderer
