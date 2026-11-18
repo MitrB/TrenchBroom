@@ -28,6 +28,7 @@
 
 #include <memory>
 
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 namespace tb::render
@@ -49,6 +50,12 @@ TEST_CASE("LightConeRenderer")
         {"spot_range", mdl::PropertyValueTypes::Float{10.0f}, {}, {}},
         {"spot_angle", mdl::PropertyValueTypes::Float{45.0f}, {}, {}},
       }},
+     {"light_omni",
+      {},
+      {},
+      {
+        {"omni_range", mdl::PropertyValueTypes::Float{5.0f}, {}, {}},
+      }},
      {"light_point", {}, {}, {}}});
 
   const auto add = [&](mdl::Entity entity) {
@@ -66,7 +73,7 @@ TEST_CASE("LightConeRenderer")
     return gl::getVertexComponent<0>(lines.back());
   };
 
-  SECTION("Ignores entities without spot_angle")
+  SECTION("Ignores entities that are not lights")
   {
     add(mdl::Entity{{{Classname, "light_point"}, {Origin, "0 0 0"}}});
     CHECK(LightConeRenderer{map}.getLinks().empty());
@@ -81,6 +88,17 @@ TEST_CASE("LightConeRenderer")
          {"spot_range", "1"},
          {"spot_angle", "60"}}});
     CHECK(vm::is_equal(axisEnd(), vm::vec3f{16, 0, 0}, 0.001f));
+  }
+
+  SECTION("Omni lights draw a sphere of their range")
+  {
+    add(mdl::Entity{{{Classname, "light_omni"}, {Origin, "0 0 0"}, {"omni_range", "1"}}});
+    const auto lines = LightConeRenderer{map}.getLinks();
+    REQUIRE(!lines.empty());
+    for (const auto& line : lines)
+    {
+      CHECK(vm::length(gl::getVertexComponent<0>(line)) == Catch::Approx(32.0f));
+    }
   }
 
   SECTION("Positive pitch points down, like the game")

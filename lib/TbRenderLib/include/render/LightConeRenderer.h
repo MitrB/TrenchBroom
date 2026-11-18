@@ -34,8 +34,8 @@ namespace render
 {
 
 // Draws a wireframe cone for each point entity whose definition has `spot_angle` (the
-// DBYTM light_spot), in its `light_color`, pointing along its rotation. Range keys are
-// in Godot meters.
+// DBYTM light_spot), pointing along its rotation, and a wireframe sphere for each with
+// `omni_range` (light_omni), in its `light_color`. Range keys are in Godot meters.
 class LightConeRenderer : public LinkRenderer
 {
   mdl::Map& m_map;
@@ -49,7 +49,7 @@ public:
   deleteCopy(LightConeRenderer);
 };
 
-// Exposed for testing: appends the cone lines of one entity, if it is a spot light.
+// Exposed for testing: appends the cone or sphere lines of one entity, if it is a light.
 void addLightConeLines(
   const mdl::Entity& entity, bool selected, std::vector<LinkRenderer::LineVertex>& lines);
 

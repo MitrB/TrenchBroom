@@ -39,6 +39,7 @@
 #include "vm/scalar.h"
 #include "vm/vec.h"
 
+#include <array>
 #include <cmath>
 #include <numbers>
 #include <optional>
@@ -94,6 +95,30 @@ void addLightConeLines(
   const bool selected,
   std::vector<LinkRenderer::LineVertex>& lines)
 {
+  if (mdl::getPropertyDefinition(entity.definition(), "omni_range"))
+  {
+    // Omni light: three great circles of its range sphere.
+    const auto radius = number(entity, "omni_range", 5.0) * UnitsPerMeter;
+    const auto color = RgbaF{lightColor(entity), selected ? 1.0f : 0.4f}.toVec();
+    const auto center = entity.origin();
+    const auto axes =
+      std::array{vm::vec3d{1, 0, 0}, vm::vec3d{0, 1, 0}, vm::vec3d{0, 0, 1}};
+    for (size_t c = 0; c < 3; ++c)
+    {
+      const auto point = [&](const int i) {
+        const auto a = 2.0 * std::numbers::pi * double(i) / double(Segments);
+        return center
+               + (axes[c] * std::cos(a) + axes[(c + 1) % 3] * std::sin(a)) * radius;
+      };
+      for (int i = 0; i < Segments; ++i)
+      {
+        lines.emplace_back(vm::vec3f{point(i)}, color);
+        lines.emplace_back(vm::vec3f{point(i + 1)}, color);
+      }
+    }
+    return;
+  }
+
   if (!mdl::getPropertyDefinition(entity.definition(), "spot_angle"))
   {
     return;

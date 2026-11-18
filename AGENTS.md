@@ -36,7 +36,8 @@ func_godot vendored in that repo.
     (`moveEntityPose`), remove (`removeEntityPoses`, deletes poses no one else lists).
   - Spot lights: `LightConeRenderer` draws a cone for every point entity whose
     definition has `spot_angle` (range/angle in meters, 32 units each, color from
-    `light_color`), along its `angles`, so rotating it previews the aim.
+    `light_color`), along its `angles`, so rotating it previews the aim. Point entities
+    with `omni_range` get a wireframe sphere of that radius.
   - Color properties: the value cell shows a swatch, and editing it opens a color
     dialog (`EntityPropertyModel::colorValue`, `EntityPropertyItemDelegate`).
 - Patched dependencies: if a CMake reconfigure fails with "Reversed (or previously
