@@ -33,6 +33,7 @@
 #include "mdl/LockState.h"
 #include "mdl/MapFormat.h"
 #include "mdl/PatchNode.h"
+#include "mdl/SoftMapBounds.h"
 #include "mdl/VisibilityState.h"
 #include "mdl/WorldNode.h"
 
@@ -945,6 +946,25 @@ std::unordered_map<Node*, Node*> buildNodeToParentMap(
  */
 void MapReader::createNodes(ParserStatus& status, kdl::task_manager& taskManager)
 {
+  // dbytm: a worldspawn _tb_world_bounds overrides the bounds the brushes are built in
+  for (const auto& info : m_objectInfos)
+  {
+    if (const auto* entity = std::get_if<EntityInfo>(&info))
+    {
+      for (const auto& property : entity->properties)
+      {
+        if (property.key() == ::tb::mdl::EntityPropertyKeys::TbWorldBounds)
+        {
+          if (const auto bounds = parseSoftMapBounds(property.value()))
+          {
+            m_worldBounds = *bounds;
+          }
+        }
+      }
+      break; // only the first entity can be worldspawn
+    }
+  }
+
   // create nodes from the recorded object infos
   auto nodeInfos = createNodesFromObjectInfos(
     m_entityPropertyConfig,

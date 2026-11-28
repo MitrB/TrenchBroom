@@ -40,6 +40,10 @@ func_godot vendored in that repo.
     with `omni_range` get a wireframe sphere of that radius.
   - Color properties: the value cell shows a swatch, and editing it opens a color
     dialog (`EntityPropertyModel::colorValue`, `EntityPropertyItemDelegate`).
+  - Per-map hard world bounds: worldspawn `_tb_world_bounds` ("minx miny minz maxx
+    maxy maxz", same format as `_tb_soft_map_bounds`) replaces the ±32768 default
+    (`MapReader::createNodes` builds brushes in it, `Map` keeps it). Edits take effect
+    after save + File > Revert.
 - Patched dependencies: if a CMake reconfigure fails with "Reversed (or previously
   applied) patch detected", reset that checkout (`git -C build/_deps/<name>-src
   checkout -- .`) and build again.

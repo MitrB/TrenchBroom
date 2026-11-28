@@ -87,6 +87,7 @@
 #include "mdl/PushSelection.h"
 #include "mdl/RepeatStack.h"
 #include "mdl/SelectionChange.h"
+#include "mdl/SoftMapBounds.h"
 #include "mdl/SoftMapBoundsValidator.h"
 #include "mdl/TagManager.h"
 #include "mdl/Transaction.h"
@@ -653,7 +654,12 @@ Map::Map(
   , m_editorContext{std::make_unique<EditorContext>()}
   , m_grid{std::make_unique<Grid>(4)}
   , m_worldNode{std::move(worldNode)}
-  , m_worldBounds{worldBounds}
+  , m_worldBounds{[&]() {
+    // dbytm: keep the bounds the reader used for this map (see MapReader::createNodes)
+    const auto* value = m_worldNode->entity().property(EntityPropertyKeys::TbWorldBounds);
+    const auto bounds = value ? parseSoftMapBounds(*value) : std::nullopt;
+    return bounds.value_or(worldBounds);
+  }()}
   , m_nodeIndex{std::make_unique<NodeIndex>()}
   , m_entityLinkManager{std::make_unique<EntityLinkManager>(*m_nodeIndex)}
   , m_currentMaterialName{BrushFace::NoMaterialName}

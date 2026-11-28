@@ -171,6 +171,33 @@ TEST_CASE("WorldReader")
     CHECK(defaultLayer->layer().omitFromExport());
   }
 
+  SECTION("Worldspawn _tb_world_bounds overrides the world bounds")
+  {
+    // brush at x 9000..9064, outside the 8192 test bounds
+    const auto brush = R"(
+{
+( 9000 0 0 ) ( 9000 1 0 ) ( 9000 0 1 ) none 0 0 0 1 1
+( 9064 0 0 ) ( 9064 0 1 ) ( 9064 1 0 ) none 0 0 0 1 1
+( 0 0 0 ) ( 0 0 1 ) ( 1 0 0 ) none 0 0 0 1 1
+( 0 64 0 ) ( 1 64 0 ) ( 0 64 1 ) none 0 0 0 1 1
+( 0 0 0 ) ( 1 0 0 ) ( 0 1 0 ) none 0 0 0 1 1
+( 0 0 64 ) ( 0 1 64 ) ( 1 0 64 ) none 0 0 0 1 1
+}
+})";
+    const auto brushCount = [&](const std::string& worldProperties) {
+      const auto data = "{\n\"classname\" \"worldspawn\"\n"s + worldProperties + brush;
+      auto reader = WorldReader{data, mdl::MapFormat::Standard, {}};
+      auto worldResult = reader.read(worldBounds, status, taskManager);
+      REQUIRE(worldResult);
+      return worldResult.value()->defaultLayer()->childCount();
+    };
+
+    CHECK(brushCount("") == 0u);
+    CHECK(
+      brushCount("\"_tb_world_bounds\" \"-16384 -16384 -16384 16384 16384 16384\"\n")
+      == 1u);
+  }
+
   SECTION("Worldspawn and one entity")
   {
     const auto data = R"(

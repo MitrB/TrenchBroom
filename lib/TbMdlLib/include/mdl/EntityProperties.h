@@ -64,6 +64,8 @@ inline const std::string TbMessage = TbPrefix + "message";
 inline const std::string TbMods = TbPrefix + "mod";
 inline const std::string TbProtectedEntityProperties = TbPrefix + "protected_properties";
 inline const std::string TbSoftMapBounds = TbPrefix + "soft_map_bounds";
+// dbytm: per-map hard world bounds, "minx miny minz maxx maxy maxz"
+inline const std::string TbWorldBounds = TbPrefix + "world_bounds";
 } // namespace EntityPropertyKeys
 
 namespace EntityPropertyValues
