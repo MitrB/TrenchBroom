@@ -30,6 +30,7 @@ class QPushButton;
 class QComboBox;
 class QLineEdit;
 class QScrollBar;
+class QSplitter;
 
 namespace tb
 {
@@ -42,6 +43,7 @@ namespace ui
 {
 class AppController;
 class MapDocument;
+class FolderList;
 class MaterialBrowserView;
 enum class MaterialSortOrder;
 
@@ -56,12 +58,15 @@ private:
   QLineEdit* m_filterBox = nullptr;
   QScrollBar* m_scrollBar = nullptr;
   MaterialBrowserView* m_view = nullptr;
+  FolderList* m_folderList = nullptr;
+  QSplitter* m_splitter = nullptr;
 
   NotifierConnection m_notifierConnection;
 
 public:
   MaterialBrowser(
     AppController& appController, MapDocument& document, QWidget* parent = nullptr);
+  ~MaterialBrowser() override;
 
   const gl::Material* selectedMaterial() const;
   void setSelectedMaterial(const gl::Material* selectedMaterial);

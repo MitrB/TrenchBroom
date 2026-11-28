@@ -28,14 +28,21 @@
 
 #include "base/PreferenceManager.h"
 #include "gl/Material.h"
+#include "gl/MaterialCollection.h"
 #include "gl/MaterialManager.h"
 #include "mdl/GameInfo.h"
 #include "mdl/Map.h"
+#include "mdl/Map_Assets.h"
 #include "prefs/Preferences.h"
+#include "ui/FolderList.h"
 #include "ui/MapDocument.h"
 #include "ui/MaterialBrowserView.h"
 #include "ui/SearchBox.h"
+#include "ui/Splitter.h"
 #include "ui/ViewConstants.h"
+#include "ui/WidgetState.h"
+
+#include <algorithm>
 
 // for use in QVariant
 Q_DECLARE_METATYPE(tb::ui::MaterialSortOrder)
@@ -54,6 +61,11 @@ MaterialBrowser::MaterialBrowser(
   reload();
 }
 
+MaterialBrowser::~MaterialBrowser()
+{
+  saveWidgetState(m_splitter);
+}
+
 const gl::Material* MaterialBrowser::selectedMaterial() const
 {
   return m_view->selectedMaterial();
@@ -67,6 +79,7 @@ void MaterialBrowser::setSelectedMaterial(const gl::Material* selectedMaterial)
 void MaterialBrowser::revealMaterial(const gl::Material* material)
 {
   setFilterText("");
+  m_folderList->selectAll();
   m_view->revealMaterial(material);
 }
 
@@ -120,6 +133,20 @@ void MaterialBrowser::createGui(AppController& appController)
   browserPanelSizer->addWidget(m_scrollBar, 0);
   browserPanel->setLayout(browserPanelSizer);
 
+  m_folderList = new FolderList{};
+  connect(m_folderList, &FolderList::folderSelected, this, [&](const auto& folder) {
+    m_view->setFolder(folder);
+  });
+
+  m_splitter = new Splitter{Qt::Horizontal};
+  m_splitter->setObjectName("MaterialBrowser_Splitter");
+  m_splitter->addWidget(m_folderList);
+  m_splitter->addWidget(browserPanel);
+  m_splitter->setStretchFactor(0, 0);
+  m_splitter->setStretchFactor(1, 1);
+  m_splitter->setSizes({90, 300});
+  restoreWidgetState(m_splitter);
+
   m_sortOrderChoice = new QComboBox{};
   m_sortOrderChoice->addItem(tr("Name"), QVariant::fromValue(MaterialSortOrder::Name));
   m_sortOrderChoice->addItem(tr("Usage"), QVariant::fromValue(MaterialSortOrder::Usage));
@@ -166,7 +193,7 @@ void MaterialBrowser::createGui(AppController& appController)
   auto* outerLayout = new QVBoxLayout{};
   outerLayout->setContentsMargins(0, 0, 0, 0);
   outerLayout->setSpacing(0);
-  outerLayout->addWidget(browserPanel, 1);
+  outerLayout->addWidget(m_splitter, 1);
   outerLayout->addLayout(controlLayout, 0);
 
   setLayout(outerLayout);
@@ -209,6 +236,20 @@ void MaterialBrowser::reload()
 {
   if (m_view)
   {
+    auto& map = m_document.map();
+    const auto enabled = mdl::enabledMaterialCollections(map);
+    auto folders = std::vector<FolderList::Folder>{};
+    for (const auto& collection : map.materialManager().collections())
+    {
+      if (std::ranges::find(enabled, collection.path()) != enabled.end())
+      {
+        const auto path = collection.path();
+        const auto label = path.has_filename() ? path.filename() : path;
+        folders.emplace_back(QString::fromStdString(label.string()), path.string());
+      }
+    }
+    m_folderList->setFolders(folders);
+
     updateSelectedMaterial();
     m_view->invalidate();
     m_view->update();

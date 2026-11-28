@@ -98,6 +98,7 @@ private:
   bool m_hideUnused = false;
   mdl::EntityDefinitionSortOrder m_sortOrder;
   std::string m_filterText;
+  std::optional<std::string> m_folder; // entity group shown alone, or all
 
   NotifierConnection m_notifierConnection;
 
@@ -114,6 +115,7 @@ public:
   void setGroup(bool group);
   void setHideUnused(bool hideUnused);
   void setFilterText(const std::string& filterText);
+  void setFolder(const std::optional<std::string>& folder);
 
 private:
   void doInitLayout(Layout& layout) override;

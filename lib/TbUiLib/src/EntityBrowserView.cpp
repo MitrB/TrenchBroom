@@ -126,6 +126,16 @@ void EntityBrowserView::setFilterText(const std::string& filterText)
   }
 }
 
+void EntityBrowserView::setFolder(const std::optional<std::string>& folder)
+{
+  if (folder != m_folder)
+  {
+    m_folder = folder;
+    invalidate();
+    update();
+  }
+}
+
 void EntityBrowserView::doInitLayout(Layout& layout)
 {
   layout.setOuterMargin(5.0f);
@@ -146,15 +156,22 @@ void EntityBrowserView::doReloadLayout(Layout& layout)
   const auto& entityDefinitionManager = m_document.map().entityDefinitionManager();
   const auto font = gl::FontDescriptor{fontPath, static_cast<size_t>(fontSize)};
 
-  if (m_group)
+  if (m_group || m_folder)
   {
     for (const auto& group : entityDefinitionManager.groups())
     {
+      if (m_folder && group.name != *m_folder)
+      {
+        continue;
+      }
       if (const auto definitions = filterAndSort(
             group.definitions, mdl::EntityDefinitionType::Point, m_sortOrder);
           !definitions.empty())
       {
-        layout.addGroup(displayName(group), static_cast<float>(fontSize) + 2.0f);
+        if (!m_folder)
+        {
+          layout.addGroup(displayName(group), static_cast<float>(fontSize) + 2.0f);
+        }
 
         addEntitiesToLayout(layout, definitions, font);
       }
@@ -214,7 +231,7 @@ void EntityBrowserView::addEntityToLayout(
 {
   auto& map = m_document.map();
   const auto name =
-    m_group ? std::string{mdl::getShortName(definition)} : definition.name;
+    m_group || m_folder ? std::string{mdl::getShortName(definition)} : definition.name;
 
   if (
     (!m_hideUnused || definition.usageCount() > 0)

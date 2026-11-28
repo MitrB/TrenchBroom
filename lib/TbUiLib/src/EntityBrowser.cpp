@@ -27,15 +27,19 @@
 #include <QtGlobal>
 
 #include "base/PreferenceManager.h"
+#include "mdl/EntityDefinitionGroup.h"
 #include "mdl/EntityDefinitionManager.h"
 #include "mdl/EntityDefinitionUtils.h"
 #include "mdl/GameInfo.h"
 #include "mdl/Map.h"
 #include "mdl/WorldNode.h"
 #include "ui/EntityBrowserView.h"
+#include "ui/FolderList.h"
 #include "ui/MapDocument.h"
 #include "ui/SearchBox.h"
+#include "ui/Splitter.h"
 #include "ui/ViewConstants.h"
+#include "ui/WidgetState.h"
 
 // for use in QVariant
 Q_DECLARE_METATYPE(tb::mdl::EntityDefinitionSortOrder)
@@ -52,10 +56,29 @@ EntityBrowser::EntityBrowser(
   connectObservers();
 }
 
+EntityBrowser::~EntityBrowser()
+{
+  saveWidgetState(m_splitter);
+}
+
 void EntityBrowser::reload()
 {
   if (m_view)
   {
+    auto folders = std::vector<FolderList::Folder>{};
+    for (const auto& group : m_document.map().entityDefinitionManager().groups())
+    {
+      if (!mdl::filterAndSort(
+             group.definitions,
+             mdl::EntityDefinitionType::Point,
+             mdl::EntityDefinitionSortOrder::Name)
+             .empty())
+      {
+        folders.emplace_back(QString::fromStdString(displayName(group)), group.name);
+      }
+    }
+    m_folderList->setFolders(folders);
+
     m_view->setDefaultModelScaleExpression(
       m_document.map().worldNode().entityPropertyConfig().defaultModelScaleExpression);
 
@@ -76,6 +99,20 @@ void EntityBrowser::createGui(AppController& appController)
 
   auto* browserPanel = new QWidget{};
   browserPanel->setLayout(browserPanelSizer);
+
+  m_folderList = new FolderList{};
+  connect(m_folderList, &FolderList::folderSelected, this, [&](const auto& folder) {
+    m_view->setFolder(folder);
+  });
+
+  m_splitter = new Splitter{Qt::Horizontal};
+  m_splitter->setObjectName("EntityBrowser_Splitter");
+  m_splitter->addWidget(m_folderList);
+  m_splitter->addWidget(browserPanel);
+  m_splitter->setStretchFactor(0, 0);
+  m_splitter->setStretchFactor(1, 1);
+  m_splitter->setSizes({90, 300});
+  restoreWidgetState(m_splitter);
 
   m_sortOrderChoice = new QComboBox{};
   m_sortOrderChoice->addItem(
@@ -125,7 +162,7 @@ void EntityBrowser::createGui(AppController& appController)
   auto* outerSizer = new QVBoxLayout{};
   outerSizer->setContentsMargins(0, 0, 0, 0);
   outerSizer->setSpacing(0);
-  outerSizer->addWidget(browserPanel, 1);
+  outerSizer->addWidget(m_splitter, 1);
   outerSizer->addLayout(controlSizer, 0);
 
   setLayout(outerSizer);

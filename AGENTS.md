@@ -40,6 +40,9 @@ func_godot vendored in that repo.
     with `omni_range` get a wireframe sphere of that radius.
   - Color properties: the value cell shows a swatch, and editing it opens a color
     dialog (`EntityPropertyModel::colorValue`, `EntityPropertyItemDelegate`).
+  - Browser folders: the entity and material browsers have a folder pane (`FolderList`)
+    left of the grid. Picking an entity group (classname prefix) or material collection
+    shows only that folder (`setFolder` on the views); "All" restores the full list.
   - Per-map hard world bounds: worldspawn `_tb_world_bounds` ("minx miny minz maxx
     maxy maxz", same format as `_tb_soft_map_bounds`) replaces the ±32768 default
     (`MapReader::createNodes` builds brushes in it, `Map` keeps it). Edits take effect

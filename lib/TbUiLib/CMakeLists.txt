@@ -71,6 +71,7 @@ target_sources(TbUiLib
     ${CMAKE_CURRENT_SOURCE_DIR}/src/FlagsPopupEditor.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/FlashSelectionAnimation.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/FlyModeHelper.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/FolderList.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/FormWithSectionsLayout.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/FourPaneMapView.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/GameDialog.cpp
@@ -257,6 +258,7 @@ target_sources(TbUiLib
     ${CMAKE_CURRENT_SOURCE_DIR}/include/ui/FlagsPopupEditor.h
     ${CMAKE_CURRENT_SOURCE_DIR}/include/ui/FlashSelectionAnimation.h
     ${CMAKE_CURRENT_SOURCE_DIR}/include/ui/FlyModeHelper.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/include/ui/FolderList.h
     ${CMAKE_CURRENT_SOURCE_DIR}/include/ui/FormWithSectionsLayout.h
     ${CMAKE_CURRENT_SOURCE_DIR}/include/ui/FourPaneMapView.h
     ${CMAKE_CURRENT_SOURCE_DIR}/include/ui/GameDialog.h

@@ -130,6 +130,16 @@ void MaterialBrowserView::setSelectedMaterial(const gl::Material* selectedMateri
   }
 }
 
+void MaterialBrowserView::setFolder(const std::optional<std::string>& folder)
+{
+  if (folder != m_folder)
+  {
+    m_folder = folder;
+    invalidate();
+    update();
+  }
+}
+
 void MaterialBrowserView::revealMaterial(const gl::Material* material)
 {
   scrollToCell([&](const Cell& cell) {
@@ -225,7 +235,9 @@ std::vector<const gl::MaterialCollection*> MaterialBrowserView::getCollections()
   auto result = std::vector<const gl::MaterialCollection*>{};
   for (const auto& collection : map.materialManager().collections())
   {
-    if (kdl::ranges::contains(enabledMaterialCollections, collection.path()))
+    if (
+      kdl::ranges::contains(enabledMaterialCollections, collection.path())
+      && (!m_folder || collection.path().string() == *m_folder))
     {
       result.push_back(&collection);
     }

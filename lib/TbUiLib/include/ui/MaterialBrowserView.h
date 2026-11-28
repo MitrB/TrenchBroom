@@ -23,6 +23,7 @@
 #include "gl/FontDescriptor.h"
 #include "ui/CellView.h"
 
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -59,6 +60,7 @@ private:
   bool m_hideUnused = false;
   MaterialSortOrder m_sortOrder = MaterialSortOrder::Name;
   std::string m_filterText;
+  std::optional<std::string> m_folder; // collection path shown alone, or all
 
   const gl::Material* m_selectedMaterial = nullptr;
 
@@ -73,6 +75,7 @@ public:
   void setGroup(bool group);
   void setHideUnused(bool hideUnused);
   void setFilterText(const std::string& filterText);
+  void setFolder(const std::optional<std::string>& folder);
 
   const gl::Material* selectedMaterial() const;
   void setSelectedMaterial(const gl::Material* selectedMaterial);

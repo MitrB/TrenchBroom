@@ -27,11 +27,13 @@ class QPushButton;
 class QComboBox;
 class QLineEdit;
 class QScrollBar;
+class QSplitter;
 
 namespace tb::ui
 {
 class AppController;
 class EntityBrowserView;
+class FolderList;
 class MapDocument;
 
 class EntityBrowser : public QWidget
@@ -45,12 +47,15 @@ private:
   QLineEdit* m_filterBox = nullptr;
   QScrollBar* m_scrollBar = nullptr;
   EntityBrowserView* m_view = nullptr;
+  FolderList* m_folderList = nullptr;
+  QSplitter* m_splitter = nullptr;
 
   NotifierConnection m_notifierConnection;
 
 public:
   EntityBrowser(
     AppController& appController, MapDocument& document, QWidget* parent = nullptr);
+  ~EntityBrowser() override;
 
   void reload();
 
