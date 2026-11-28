@@ -4,9 +4,9 @@
 This checkout is a fork tailored as the map editor for the DBYTM Godot game (sibling
 checkout `../dbytm`, see its `AGENTS.md`). Maps are imported into Godot by a modified
 func_godot vendored in that repo.
-- Branches: `master` tracks upstream TrenchBroom; fork work lives on `dbytm-tools`.
-  Keep fork changes as small, self-contained commits so the branch can be rebased onto
-  new upstream releases.
+- Branches: everything is on `master` (upstream TrenchBroom plus fork commits on top).
+  Keep fork changes as small, self-contained commits so they can be rebased onto new
+  upstream releases.
 - Fork changes so far:
   - Entity links: a link source value can be a space-separated list of names
     (`EntityLinkManager`, `NodeIndex` indexes each word).
