@@ -674,6 +674,10 @@ EntityNode* createEntityPose(
         }
         const auto* value = updated.property(poseListKey);
         auto names = value ? kdl::str_split(*value, " ") : std::vector<std::string>{};
+        if (!isLinkListProperty(updated, poseListKey))
+        {
+          names.clear(); // fork: a single pose (`target_pose`) is replaced
+        }
         names.push_back(name);
         updated.addOrUpdateProperty(
           poseListKey, kdl::str_join(names.begin(), names.end(), " "));

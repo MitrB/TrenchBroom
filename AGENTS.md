@@ -19,6 +19,10 @@ func_godot vendored in that repo.
     cursor>.<property> → <selection>" (`toggleEntityLinkTargets`). Pose lists only
     offer their pose class (`canLinkEntity`).
   - Entity links drawn last, fuchsia, over all geometry (`LinkRenderer` `alwaysOnTop`).
+  - FGD type `target_links`: a two-way link list (`LinkSource::twoWay`), drawn cyan
+    with arrows both ways (`isTwoWayLink`, `EntityLinkRenderer::addLink`).
+  - FGD type `target_pose, <classname>`: one pose (`poses` without `list`); "Create
+    pose" replaces it instead of appending.
   - A missing material palette no longer stops all materials from loading.
   - Poses (`mdl/EntityPoses.h` explains the model): FGD type
     `target_poses, <pose classname>` (`LinkSource::poses`/`poseClassname`, written for

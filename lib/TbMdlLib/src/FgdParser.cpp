@@ -629,6 +629,21 @@ PropertyDefinition FgdParser::parsePropertyDefinition(ParserStatus& status)
     return parseTargetDestinationPropertyDefinition(
       status, std::move(propertyKey), /* list = */ true);
   }
+  if (kdl::ci::str_is_equal(typeName, "target_links"))
+  {
+    return parseTargetDestinationPropertyDefinition(
+      status,
+      std::move(propertyKey),
+      /* list = */ true,
+      /* poses = */ false,
+      {},
+      /* twoWay = */ true);
+  }
+  if (kdl::ci::str_is_equal(typeName, "target_pose"))
+  {
+    return parseTargetDestinationPropertyDefinition(
+      status, std::move(propertyKey), /* list = */ false, /* poses = */ true, typeArgument);
+  }
   if (kdl::ci::str_is_equal(typeName, "target_poses"))
   {
     return parseTargetDestinationPropertyDefinition(
@@ -704,7 +719,8 @@ PropertyDefinition FgdParser::parseTargetDestinationPropertyDefinition(
   std::string propertyKey,
   const bool list,
   const bool poses,
-  std::string poseClassname)
+  std::string poseClassname,
+  const bool twoWay)
 {
   const auto readOnly = parseReadOnlyFlag(status);
   auto shortDescription = parsePropertyDescription();
@@ -712,7 +728,7 @@ PropertyDefinition FgdParser::parseTargetDestinationPropertyDefinition(
   auto longDescription = parsePropertyDescription();
   return {
     std::move(propertyKey),
-    PropertyValueTypes::LinkSource{list, poses, std::move(poseClassname)},
+    PropertyValueTypes::LinkSource{list, poses, std::move(poseClassname), twoWay},
     std::move(shortDescription),
     std::move(longDescription),
     readOnly};

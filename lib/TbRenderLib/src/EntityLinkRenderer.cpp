@@ -69,13 +69,24 @@ void addLink(
 
   const auto anySelected = sourceNode.selected() || sourceNode.descendantSelected()
                            || targetNode.selected() || targetNode.descendantSelected();
-  const auto& sourceColor = anySelected ? selectedColor : defaultColor;
-  const auto& targetColor = anySelected ? selectedColor : defaultColor;
+  const auto source = vm::vec3f{sourceNode.linkSourceAnchor()};
+  const auto target = vm::vec3f{targetNode.linkTargetAnchor()};
 
-  links.emplace_back(
-    vm::vec3f{sourceNode.linkSourceAnchor()}, sourceColor.to<RgbaF>().toVec());
-  links.emplace_back(
-    vm::vec3f{targetNode.linkTargetAnchor()}, targetColor.to<RgbaF>().toVec());
+  // fork: two-way links in cyan, drawn both ways so they get arrows at both ends
+  if (mdl::isTwoWayLink(sourceNode, targetNode))
+  {
+    const auto color = anySelected ? vm::vec4f{0.6f, 1.0f, 1.0f, 1.0f}
+                                   : vm::vec4f{0.0f, 0.8f, 1.0f, 1.0f};
+    links.emplace_back(source, color);
+    links.emplace_back(target, color);
+    links.emplace_back(target, color);
+    links.emplace_back(source, color);
+    return;
+  }
+
+  const auto color = (anySelected ? selectedColor : defaultColor).to<RgbaF>().toVec();
+  links.emplace_back(source, color);
+  links.emplace_back(target, color);
 }
 
 struct CollectAllLinksVisitor

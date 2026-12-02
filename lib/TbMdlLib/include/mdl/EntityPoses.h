@@ -62,6 +62,9 @@ std::vector<EntityNodeBase*> listedPoses(
 // Whether the target is one of the source's poses.
 bool isPoseLink(const EntityNodeBase& sourceNode, const EntityNodeBase& targetNode);
 
+// Whether the source names the target in a two-way link property (`target_links`).
+bool isTwoWayLink(const EntityNodeBase& sourceNode, const EntityNodeBase& targetNode);
+
 // Whether some entity lists this one as a pose.
 bool isPose(const EntityNodeBase& node, const EntityLinkManager& entityLinkManager);
 

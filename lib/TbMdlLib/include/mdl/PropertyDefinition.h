@@ -43,8 +43,10 @@ struct LinkSource
   bool poses = false;
   // The classname "Create pose" makes; empty if the FGD doesn't name one.
   std::string poseClassname = {};
+  // fork: the link goes both ways (FGD `target_links`); drawn in its own color.
+  bool twoWay = false;
 
-  kdl_reflect_decl(LinkSource, list, poses, poseClassname);
+  kdl_reflect_decl(LinkSource, list, poses, poseClassname, twoWay);
 };
 
 struct LinkTarget

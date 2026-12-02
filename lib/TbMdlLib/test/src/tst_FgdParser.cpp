@@ -217,6 +217,8 @@ TEST_CASE("FgdParser")
        target_platforms(target_destinations) : "Platforms"
        poses(target_poses, platform_pose) : "Poses"
        stops(target_poses) : "Stops"
+       start_node(target_pose, holo_grid_node) : "Start"
+       links(target_links) : "Links"
     ])-";
 
       auto parser = FgdParser{file, RgbaF{1.0f, 1.0f, 1.0f, 1.0f}};
@@ -242,6 +244,15 @@ TEST_CASE("FgdParser")
               {"stops",
                mdl::PropertyValueTypes::LinkSource{.list = true, .poses = true},
                "Stops",
+               ""},
+              {"start_node",
+               mdl::PropertyValueTypes::LinkSource{
+                 .poses = true, .poseClassname = "holo_grid_node"},
+               "Start",
+               ""},
+              {"links",
+               mdl::PropertyValueTypes::LinkSource{.list = true, .twoWay = true},
+               "Links",
                ""},
             },
           },

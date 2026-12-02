@@ -130,6 +130,21 @@ bool isPoseLink(const EntityNodeBase& sourceNode, const EntityNodeBase& targetNo
            });
 }
 
+bool isTwoWayLink(const EntityNodeBase& sourceNode, const EntityNodeBase& targetNode)
+{
+  const auto* name = targetNode.entity().property(EntityPropertyKeys::Targetname);
+  return name
+         && std::ranges::any_of(
+           getLinkSourcePropertyDefinitions(sourceNode.entity().definition()),
+           [&](const auto* definition) {
+             const auto* linkSource =
+               std::get_if<PropertyValueTypes::LinkSource>(&definition->valueType);
+             const auto* value = sourceNode.entity().property(definition->key);
+             return linkSource && linkSource->twoWay && value
+                    && kdl::ranges::contains(kdl::str_split(*value, " "), *name);
+           });
+}
+
 bool isPose(const EntityNodeBase& node, const EntityLinkManager& entityLinkManager)
 {
   return std::ranges::any_of(

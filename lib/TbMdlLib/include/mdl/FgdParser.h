@@ -136,7 +136,8 @@ private:
     std::string propertyKey,
     bool list = false,
     bool poses = false,
-    std::string poseClassname = {});
+    std::string poseClassname = {},
+    bool twoWay = false);
   PropertyDefinition parseStringPropertyDefinition(
     ParserStatus& status, std::string propertyKey);
   PropertyDefinition parseIntegerPropertyDefinition(
