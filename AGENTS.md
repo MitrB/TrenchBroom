@@ -22,7 +22,16 @@ func_godot vendored in that repo.
   - FGD type `target_links`: a two-way link list (`LinkSource::twoWay`), drawn cyan
     with arrows both ways (`isTwoWayLink`, `EntityLinkRenderer::addLink`).
   - FGD type `target_pose, <classname>`: one pose (`poses` without `list`); "Create
-    pose" replaces it instead of appending.
+    pose" replaces it instead of appending. It starts a grid: `poseOffsets` also ghosts
+    every grid node and waypoint (its pose list's class) reachable through point
+    entities' links (`reachableOfClass`, two-way links followed both ways).
+  - Grid authoring (`MapViewBase::addGridActions` / `addGridVertexActions`, model in
+    `createGridVertex`, `setGridStart`, `gridOwners`): on the platform a "Grid" submenu
+    (Start grid here; Add grid node / waypoint here, ↔ two-way or → one-way, linked from
+    the last vertex added or moved to, kept per platform in `gridTails`; Move to start
+    node). On a vertex, "<platform> grid": Move here, Add the next ones from here, Make
+    start node. The single pose gets no Create/Clear/Remove pose actions. Link menu
+    labels show ↔ for two-way properties.
   - A missing material palette no longer stops all materials from loading.
   - Poses (`mdl/EntityPoses.h` explains the model): FGD type
     `target_poses, <pose classname>` (`LinkSource::poses`/`poseClassname`, written for

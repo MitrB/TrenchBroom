@@ -479,6 +479,9 @@ TEST_CASE("Map_EntityLinks.poses")
   constexpr auto poseClass = "pose_definition";
   const auto PosesKey = std::string{"poses"};
   const auto StopsKey = std::string{"stops"};
+  const auto StartKey = std::string{"start"};
+  const auto LinksKey = std::string{"links"};
+  constexpr auto waypointClass = "waypoint_definition";
 
   map.entityDefinitionManager().setDefinitions(
     {{platformClassname,
@@ -488,6 +491,7 @@ TEST_CASE("Map_EntityLinks.poses")
         {Angles, PropertyValueTypes::String{}, {}, {}},
         {PosesKey, PropertyValueTypes::LinkSource{true, true, poseClass}, {}, {}},
         {StopsKey, PropertyValueTypes::LinkSource{true, true}, {}, {}},
+        {StartKey, PropertyValueTypes::LinkSource{false, true, poseClass}, {}, {}},
       }},
      {poseClass,
       {},
@@ -495,6 +499,15 @@ TEST_CASE("Map_EntityLinks.poses")
       {
         {Targetname, PropertyValueTypes::LinkTarget{}, {}, {}},
         {Angles, PropertyValueTypes::String{}, {}, {}},
+        {LinksKey, PropertyValueTypes::LinkSource{.list = true, .twoWay = true}, {}, {}},
+      },
+      PointEntityDefinition{vm::bbox3d{8.0}, {}, {}}},
+     {waypointClass,
+      {},
+      {},
+      {
+        {Targetname, PropertyValueTypes::LinkTarget{}, {}, {}},
+        {LinksKey, PropertyValueTypes::LinkSource{.list = true, .twoWay = true}, {}, {}},
       },
       PointEntityDefinition{vm::bbox3d{8.0}, {}, {}}}});
 
@@ -557,6 +570,77 @@ TEST_CASE("Map_EntityLinks.poses")
       poseOffsets(*platform, map.entityLinkManager())[0].second,
       vm::mat4x4d::identity(),
       0.001));
+  }
+
+  SECTION("A start pose is replaced, and ghosts its whole grid")
+  {
+    auto* start = createEntityPose(map, *platform, StartKey);
+    REQUIRE(start);
+    auto* replaced = createEntityPose(map, *platform, StartKey);
+    REQUIRE(replaced);
+    CHECK(*platform->entity().property(StartKey) == "pose_definition_2");
+
+    // pose_definition_2 -- waypoint -- far, all two-way links stored on one side
+    auto* far = addNode(
+      map,
+      parentForNodes(map),
+      std::make_unique<EntityNode>(Entity{{
+        {Classname, poseClass},
+        {Targetname, "far"},
+        {Origin, "512 0 0"},
+      }}));
+    addNode(
+      map,
+      parentForNodes(map),
+      std::make_unique<EntityNode>(Entity{{
+        {Classname, waypointClass},
+        {Targetname, "wp"},
+        {LinksKey, "pose_definition_2 far"},
+      }}));
+    REQUIRE(far);
+
+    const auto offsets = poseOffsets(*platform, map.entityLinkManager());
+    REQUIRE(offsets.size() == 2);
+    CHECK(offsets[0].first == replaced);
+    CHECK(vm::is_equal(offsets[0].second, vm::mat4x4d::identity(), 0.001));
+    CHECK(offsets[1].first == far);
+    CHECK(vm::is_equal(
+      offsets[1].second,
+      vm::translation_matrix(vm::vec3d{512, 0, 0} - center),
+      0.001));
+  }
+
+  SECTION("A grid is recorded from the platform")
+  {
+    auto* a = createGridVertex(map, *platform, poseClass, nullptr, true);
+    REQUIRE(a);
+    CHECK(*platform->entity().property(StartKey) == "pose_definition_1");
+    CHECK(a->entity().origin() == center);
+
+    const auto move = vm::translation_matrix(vm::vec3d{64, 0, 0});
+    selectNodes(map, platform->children() | kdl::ranges::to<std::vector>());
+    REQUIRE(transformSelection(map, "Move", move));
+
+    auto* b = createGridVertex(map, *platform, poseClass, a, true);
+    REQUIRE(b);
+    CHECK(b->entity().origin() == center + vm::vec3d{64, 0, 0});
+    CHECK(*a->entity().property(LinksKey) == "pose_definition_2");
+    CHECK(*platform->entity().property(StartKey) == "pose_definition_1");
+    CHECK(gridOwners(map, *b) == std::vector<EntityNode*>{platform});
+
+    // no one-way link property on this class
+    CHECK_FALSE(createGridVertex(map, *platform, poseClass, b, false));
+
+    REQUIRE(moveEntityToPose(map, *platform, *a));
+    CHECK(vm::is_equal(platform->entity().origin(), center, 0.001));
+    REQUIRE(setGridStart(map, *platform, *b));
+    CHECK(*platform->entity().property(StartKey) == "pose_definition_2");
+    CHECK(vm::is_equal(platform->entity().origin(), center + vm::vec3d{64, 0, 0}, 0.001));
+
+    // one undo step
+    map.undoCommand();
+    CHECK(*platform->entity().property(StartKey) == "pose_definition_1");
+    CHECK(vm::is_equal(platform->entity().origin(), center, 0.001));
   }
 
   SECTION("Poses can be reordered, removed and cleared")

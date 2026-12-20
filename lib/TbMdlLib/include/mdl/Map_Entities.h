@@ -145,4 +145,29 @@ bool moveEntityPose(
   const EntityNodeBase& poseNode,
   int offset);
 
+// fork: grids (see EntityPoses.h).
+
+/**
+ * Creates a grid vertex of the given class (a grid node or a waypoint) where the brush
+ * entity is now, linked from `from` both ways or one way; with no `from` and no start
+ * node yet it becomes the start node. One undoable step.
+ */
+EntityNode* createGridVertex(
+  Map& map,
+  EntityNode& entityNode,
+  const std::string& classname,
+  EntityNodeBase* from,
+  bool twoWay);
+
+/**
+ * Makes the grid node the brush entity's start node and moves the entity onto it. One
+ * undoable step.
+ */
+bool setGridStart(Map& map, EntityNode& entityNode, const EntityNodeBase& node);
+
+/**
+ * The brush entities whose grid contains the vertex.
+ */
+std::vector<EntityNode*> gridOwners(Map& map, const EntityNodeBase& vertex);
+
 } // namespace tb::mdl

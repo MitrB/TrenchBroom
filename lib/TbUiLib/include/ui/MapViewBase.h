@@ -45,6 +45,7 @@ class Camera;
 
 namespace mdl
 {
+class EntityNode;
 class EntityNodeBase;
 class GroupNode;
 class Map;
@@ -368,6 +369,10 @@ private:
   virtual void beforePopupMenu();
   void addLinkActions(QMenu& menu, mdl::EntityNodeBase& targetNode);
   void addPoseActions(QMenu& menu, mdl::EntityNodeBase& entityNode);
+  void addGridActions(QMenu& menu, mdl::EntityNode& platform);
+  void addGridRecordActions(
+    QMenu& menu, mdl::EntityNode& platform, mdl::EntityNodeBase& from);
+  void addGridVertexActions(QMenu& menu, mdl::EntityNodeBase& vertex);
 
 protected: // QWidget overrides
   void dragEnterEvent(QDragEnterEvent* event) override;

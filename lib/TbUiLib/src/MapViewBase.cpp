@@ -1353,6 +1353,7 @@ void MapViewBase::showPopupMenuLater()
 
       addLinkActions(menu, *entityNode);
       addPoseActions(menu, *entityNode);
+      addGridVertexActions(menu, *entityNode);
 
       menu.addSeparator();
     }
@@ -1399,6 +1400,70 @@ void MapViewBase::showPopupMenuLater()
   mouseMoveEvent(&mouseEvent);
 }
 
+namespace
+{
+
+QString entityName(const mdl::EntityNodeBase& node)
+{
+  const auto* name = node.entity().property(mdl::EntityPropertyKeys::Targetname);
+  return QString::fromStdString(name ? *name : node.entity().classname());
+}
+
+bool isPoseList(const mdl::PropertyDefinition& definition)
+{
+  return std::get<mdl::PropertyValueTypes::LinkSource>(definition.valueType).list;
+}
+
+// ↔ for a two-way link property, else →.
+QString linkArrow(const mdl::PropertyDefinition& definition)
+{
+  const auto* source = std::get_if<mdl::PropertyValueTypes::LinkSource>(&definition.valueType);
+  return source && source->twoWay ? QStringLiteral("↔") : QStringLiteral("→");
+}
+
+// fork: per grid platform, the vertex the next "Add … here" links from (by name).
+auto gridTails = std::unordered_map<const mdl::EntityNode*, std::string>{};
+
+void rememberGridTail(const mdl::EntityNode& platform, const mdl::EntityNodeBase* vertex)
+{
+  if (const auto* name =
+        vertex ? vertex->entity().property(mdl::EntityPropertyKeys::Targetname) : nullptr)
+  {
+    gridTails[&platform] = *name;
+  }
+}
+
+// The last vertex added or moved to while it is still in the grid, else the one the
+// platform is on, else the start node. Null if the platform has no grid yet.
+mdl::EntityNodeBase* gridTail(const mdl::Map& map, const mdl::EntityNode& platform)
+{
+  const auto offsets = mdl::poseOffsets(platform, map.entityLinkManager());
+  // poseOffsets hands out const nodes; the map owns them and they are edited through it.
+  const auto mutableNode = [](const mdl::EntityNodeBase* node) {
+    return const_cast<mdl::EntityNodeBase*>(node);
+  };
+  if (const auto it = gridTails.find(&platform); it != gridTails.end())
+  {
+    for (const auto& [vertex, offset] : offsets)
+    {
+      if (entityName(*vertex).toStdString() == it->second)
+      {
+        return mutableNode(vertex);
+      }
+    }
+  }
+  for (const auto& [vertex, offset] : offsets)
+  {
+    if (vm::is_equal(offset, vm::mat4x4d::identity(), 0.001))
+    {
+      return mutableNode(vertex);
+    }
+  }
+  return offsets.empty() ? nullptr : mutableNode(offsets.front().first);
+}
+
+} // namespace
+
 void MapViewBase::addPoseActions(QMenu& menu, mdl::EntityNodeBase& entityNode)
 {
   auto& map = m_document.map();
@@ -1407,8 +1472,14 @@ void MapViewBase::addPoseActions(QMenu& menu, mdl::EntityNodeBase& entityNode)
   if (auto* brushEntity = dynamic_cast<mdl::EntityNode*>(&entityNode);
       brushEntity && brushEntity->hasChildren())
   {
+    addGridActions(menu, *brushEntity);
+
     for (const auto* definition : mdl::getPoseListPropertyDefinitions(*brushEntity))
     {
+      if (!isPoseList(*definition))
+      {
+        continue; // a grid's start node: the Grid menu handles it
+      }
       const auto key = definition->key;
       const auto qKey = QString::fromStdString(key);
       auto* createAction =
@@ -1438,7 +1509,9 @@ void MapViewBase::addPoseActions(QMenu& menu, mdl::EntityNodeBase& entityNode)
       !poseName || !owner
       || !std::ranges::any_of(
         mdl::getPoseListPropertyDefinitions(*owner),
-        [&](const auto* definition) { return definition->key == key; }))
+        [&](const auto* definition) {
+          return definition->key == key && isPoseList(*definition);
+        }))
     {
       continue;
     }
@@ -1475,6 +1548,122 @@ void MapViewBase::addPoseActions(QMenu& menu, mdl::EntityNodeBase& entityNode)
     poseMenu->addAction(tr("Remove pose"), this, [&map, owner, key, name = *poseName] {
       mdl::removeEntityPoses(map, *owner, key, {name});
     });
+  }
+}
+
+void MapViewBase::addGridActions(QMenu& menu, mdl::EntityNode& platform)
+{
+  auto& map = m_document.map();
+  const auto nodeClass = mdl::gridNodeClassname(platform);
+  if (mdl::gridStartKey(platform).empty())
+  {
+    return;
+  }
+
+  auto* gridMenu = menu.addMenu(tr("Grid"));
+  auto* from = gridTail(map, platform);
+  if (!from)
+  {
+    gridMenu
+      ->addAction(
+        tr("Start grid here"),
+        this,
+        [&map, &platform, nodeClass] {
+          rememberGridTail(
+            platform,
+            mdl::createGridVertex(map, platform, nodeClass, nullptr, /* twoWay */ true));
+        })
+      ->setEnabled(!nodeClass.empty());
+    return;
+  }
+
+  addGridRecordActions(*gridMenu, platform, *from);
+
+  gridMenu->addSeparator();
+  const auto& starts =
+    map.entityLinkManager().linksFrom(platform, mdl::gridStartKey(platform));
+  if (!starts.empty())
+  {
+    auto* start = starts.begin()->node;
+    gridMenu->addAction(
+      tr("Move to start node (%1)").arg(entityName(*start)), this, [&map, &platform, start] {
+        if (mdl::moveEntityToPose(map, platform, *start))
+        {
+          rememberGridTail(platform, start);
+        }
+      });
+  }
+}
+
+// Record the grid like poses: move the platform, then add a node or waypoint where it is,
+// linked from the last one.
+void MapViewBase::addGridRecordActions(
+  QMenu& menu, mdl::EntityNode& platform, mdl::EntityNodeBase& from)
+{
+  auto& map = m_document.map();
+  const auto nodeClass = mdl::gridNodeClassname(platform);
+  const auto waypointClass = mdl::gridWaypointClassname(platform);
+  for (const auto& [what, classname] :
+       {std::pair{tr("grid node"), nodeClass}, std::pair{tr("waypoint"), waypointClass}})
+  {
+    for (const auto twoWay : {true, false})
+    {
+      menu
+        .addAction(
+          tr("Add %1 where %2 is (%3 %4)")
+            .arg(what)
+            .arg(entityName(platform))
+            .arg(entityName(from))
+            .arg(twoWay ? QStringLiteral("↔") : QStringLiteral("→")),
+          this,
+          [&map, &platform, classname, &from, twoWay] {
+            rememberGridTail(
+              platform, mdl::createGridVertex(map, platform, classname, &from, twoWay));
+          })
+        ->setEnabled(!classname.empty() && !mdl::gridLinkKey(from, twoWay).empty());
+    }
+  }
+}
+
+void MapViewBase::addGridVertexActions(QMenu& menu, mdl::EntityNodeBase& vertex)
+{
+  auto& map = m_document.map();
+  for (auto* owner : mdl::gridOwners(map, vertex))
+  {
+    const auto ownerName = entityName(*owner);
+    auto* gridMenu = menu.addMenu(tr("%1 grid").arg(ownerName));
+    gridMenu->addAction(
+      tr("Move %1 here").arg(ownerName), this, [&map, owner, &vertex] {
+        if (mdl::moveEntityToPose(map, *owner, vertex))
+        {
+          rememberGridTail(*owner, &vertex);
+        }
+      });
+    gridMenu->addAction(tr("Add the next ones from here"), this, [owner, &vertex] {
+      rememberGridTail(*owner, &vertex);
+    });
+    if (auto* from = gridTail(map, *owner))
+    {
+      gridMenu->addSeparator();
+      addGridRecordActions(*gridMenu, *owner, *from);
+      gridMenu->addSeparator();
+    }
+
+    const auto* start = owner->entity().property(mdl::gridStartKey(*owner));
+    if (
+      vertex.entity().classname() == mdl::gridNodeClassname(*owner)
+      && !(start && *start == entityName(vertex).toStdString()))
+    {
+      gridMenu->addAction(
+        tr("Make start node (moves %1 here)").arg(ownerName),
+        this,
+        [&map, owner, &vertex] {
+          if (mdl::setGridStart(map, *owner, vertex))
+          {
+            rememberGridTail(*owner, &vertex);
+          }
+        });
+    }
   }
 }
 
@@ -1517,9 +1706,10 @@ void MapViewBase::addLinkActions(QMenu& menu, mdl::EntityNodeBase& targetNode)
         continue;
       }
       auto* action = menu.addAction(
-        tr("Link %1.%2 → %3")
+        tr("Link %1.%2 %3 %4")
           .arg(displayName(targetNode))
           .arg(QString::fromStdString(key))
+          .arg(linkArrow(*definition))
           .arg(targetsName),
         this,
         [&map, &targetNode, sourceNodes, key] {
@@ -1550,8 +1740,13 @@ void MapViewBase::addLinkActions(QMenu& menu, mdl::EntityNodeBase& targetNode)
   const auto targetName = displayName(targetNode);
   for (const auto& [key, sources] : sourcesByKey)
   {
+    const auto* definition =
+      mdl::getPropertyDefinition(sources.front()->entity().definition(), key);
     auto* action = menu.addAction(
-      tr("Link %1 → %2").arg(QString::fromStdString(key)).arg(targetName),
+      tr("Link %1 %2 %3")
+        .arg(QString::fromStdString(key))
+        .arg(definition ? linkArrow(*definition) : QStringLiteral("→"))
+        .arg(targetName),
       this,
       [&map, sources, &targetNode, key] {
         mdl::toggleEntityLink(map, sources, targetNode, key);

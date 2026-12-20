@@ -130,6 +130,62 @@ bool isPoseLink(const EntityNodeBase& sourceNode, const EntityNodeBase& targetNo
            });
 }
 
+namespace
+{
+
+const PropertyValueTypes::LinkSource* linkSource(const PropertyDefinition& definition)
+{
+  return std::get_if<PropertyValueTypes::LinkSource>(&definition.valueType);
+}
+
+const PropertyDefinition* gridStartDefinition(const EntityNodeBase& entityNode)
+{
+  const auto definitions = getPoseListPropertyDefinitions(entityNode);
+  const auto it = std::ranges::find_if(
+    definitions, [](const auto* definition) { return !linkSource(*definition)->list; });
+  return it != definitions.end() ? *it : nullptr;
+}
+
+} // namespace
+
+std::string gridStartKey(const EntityNodeBase& entityNode)
+{
+  const auto* definition = gridStartDefinition(entityNode);
+  return definition ? definition->key : std::string{};
+}
+
+std::string gridNodeClassname(const EntityNodeBase& entityNode)
+{
+  const auto* definition = gridStartDefinition(entityNode);
+  return definition ? linkSource(*definition)->poseClassname : std::string{};
+}
+
+std::string gridWaypointClassname(const EntityNodeBase& entityNode)
+{
+  for (const auto* definition : getPoseListPropertyDefinitions(entityNode))
+  {
+    if (linkSource(*definition)->list)
+    {
+      return linkSource(*definition)->poseClassname;
+    }
+  }
+  return {};
+}
+
+std::string gridLinkKey(const EntityNodeBase& from, const bool twoWay)
+{
+  for (const auto* definition :
+       getLinkSourcePropertyDefinitions(from.entity().definition()))
+  {
+    const auto* source = linkSource(*definition);
+    if (source->list && !source->poses && source->twoWay == twoWay)
+    {
+      return definition->key;
+    }
+  }
+  return {};
+}
+
 bool isTwoWayLink(const EntityNodeBase& sourceNode, const EntityNodeBase& targetNode)
 {
   const auto* name = targetNode.entity().property(EntityPropertyKeys::Targetname);
@@ -151,6 +207,64 @@ bool isPose(const EntityNodeBase& node, const EntityLinkManager& entityLinkManag
     entityLinkManager.linksTo(node) | std::views::values | std::views::join,
     [&](const auto& linkEnd) { return isPoseLink(*linkEnd.node, node); });
 }
+
+namespace
+{
+
+// Whether the entity names this pose only in pose lists, not in a single pose.
+bool isLinkListPose(const EntityNodeBase& entityNode, const EntityNodeBase& pose)
+{
+  const auto* name = pose.entity().property(EntityPropertyKeys::Targetname);
+  return name
+         && std::ranges::none_of(
+           getPoseListPropertyDefinitions(entityNode), [&](const auto* definition) {
+             const auto* linkSource =
+               std::get_if<PropertyValueTypes::LinkSource>(&definition->valueType);
+             const auto* value = entityNode.entity().property(definition->key);
+             return !linkSource->list && value && *value == *name;
+           });
+}
+
+// Entities of the given classes reachable from start, following the links of point
+// entities (and two-way links backwards), in breadth-first order.
+std::vector<const EntityNodeBase*> reachableOfClass(
+  const EntityNodeBase& start,
+  const std::vector<std::string>& classnames,
+  const EntityLinkManager& entityLinkManager)
+{
+  auto visited = std::vector<const EntityNodeBase*>{&start};
+  auto result = std::vector<const EntityNodeBase*>{};
+  for (size_t i = 0; i < visited.size(); ++i)
+  {
+    const auto* node = visited[i];
+    const auto visit = [&](const EntityNodeBase* next) {
+      if (!next->hasChildren() && !kdl::ranges::contains(visited, next))
+      {
+        visited.push_back(next);
+        if (kdl::ranges::contains(classnames, next->entity().classname()))
+        {
+          result.push_back(next);
+        }
+      }
+    };
+    for (const auto& linkEnd :
+         entityLinkManager.linksFrom(*node) | std::views::values | std::views::join)
+    {
+      visit(linkEnd.node);
+    }
+    for (const auto& linkEnd :
+         entityLinkManager.linksTo(*node) | std::views::values | std::views::join)
+    {
+      if (isTwoWayLink(*linkEnd.node, *node))
+      {
+        visit(linkEnd.node);
+      }
+    }
+  }
+  return result;
+}
+
+} // namespace
 
 std::vector<std::pair<const EntityNodeBase*, vm::mat4x4d>> poseOffsets(
   const EntityNode& entityNode, const EntityLinkManager& entityLinkManager)
@@ -182,6 +296,19 @@ std::vector<std::pair<const EntityNodeBase*, vm::mat4x4d>> poseOffsets(
       for (const auto* pose : poses)
       {
         result.emplace_back(pose, poseTransform(*pose) * *toFirst * toStart);
+      }
+
+      // A single pose (`target_pose`) starts a grid: also every entity of its class
+      // reachable from it through the links of point entities.
+      if (poses.size() == 1 && !isLinkListPose(entityNode, *poses.front()))
+      {
+        const auto classnames = std::vector<std::string>{
+          poses.front()->entity().classname(), gridWaypointClassname(entityNode)};
+        for (const auto* node :
+             reachableOfClass(*poses.front(), classnames, entityLinkManager))
+        {
+          result.emplace_back(node, poseTransform(*node) * *toFirst * toStart);
+        }
       }
     }
   }

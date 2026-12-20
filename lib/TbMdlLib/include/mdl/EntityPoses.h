@@ -62,6 +62,21 @@ std::vector<EntityNodeBase*> listedPoses(
 // Whether the target is one of the source's poses.
 bool isPoseLink(const EntityNodeBase& sourceNode, const EntityNodeBase& targetNode);
 
+// fork: grids. A brush entity's single pose (`target_pose`) is the start node of a grid:
+// entities of that class wired by links, directly or through waypoints (entities of its
+// pose list's class). The key of that single pose, or empty if it has none.
+std::string gridStartKey(const EntityNodeBase& entityNode);
+
+// The classname of the start node, from the FGD; empty if it names none.
+std::string gridNodeClassname(const EntityNodeBase& entityNode);
+
+// The classname of the grid's waypoints: its first pose list's class, or empty.
+std::string gridWaypointClassname(const EntityNodeBase& entityNode);
+
+// The key `from` links a new grid vertex with: its two-way list (`target_links`) or its
+// one-way list (`target_destinations`). Empty if it has none.
+std::string gridLinkKey(const EntityNodeBase& from, bool twoWay);
+
 // Whether the source names the target in a two-way link property (`target_links`).
 bool isTwoWayLink(const EntityNodeBase& sourceNode, const EntityNodeBase& targetNode);
 
@@ -69,7 +84,8 @@ bool isTwoWayLink(const EntityNodeBase& sourceNode, const EntityNodeBase& target
 bool isPose(const EntityNodeBase& node, const EntityLinkManager& entityLinkManager);
 
 // Every listed pose with the transform that moves the entity from where it is built to
-// that pose. Empty if the entity lists no poses.
+// that pose. A single pose (`target_pose`, a grid's start node) also brings every grid
+// node and waypoint reachable from it through links. Empty if the entity lists no poses.
 std::vector<std::pair<const EntityNodeBase*, vm::mat4x4d>> poseOffsets(
   const EntityNode& entityNode, const EntityLinkManager& entityLinkManager);
 

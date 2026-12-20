@@ -20,6 +20,7 @@
 #include "mdl/Map_Entities.h"
 
 #include "mdl/ApplyAndSwap.h"
+#include "mdl/BrushNode.h"
 #include "mdl/Entity.h"
 #include "mdl/EntityColorPropertyValue.h"
 #include "mdl/EntityDefinition.h"
@@ -29,6 +30,8 @@
 #include "mdl/EntityPoses.h"
 #include "mdl/EntityProperties.h"
 #include "mdl/GameInfo.h"
+#include "mdl/GroupNode.h"
+#include "mdl/LayerNode.h"
 #include "mdl/LinkedGroupUtils.h"
 #include "mdl/Map.h"
 #include "mdl/Map_Geometry.h"
@@ -37,6 +40,7 @@
 #include "mdl/Map_Selection.h"
 #include "mdl/ModelUtils.h"
 #include "mdl/NodeIndex.h"
+#include "mdl/PatchNode.h"
 #include "mdl/Transaction.h"
 #include "mdl/WorldNode.h"
 
@@ -788,6 +792,114 @@ bool moveEntityPose(
     return false;
   }
   return transaction.commit();
+}
+
+EntityNode* createGridVertex(
+  Map& map,
+  EntityNode& entityNode,
+  const std::string& classname,
+  EntityNodeBase* from,
+  const bool twoWay)
+{
+  const auto startKey = gridStartKey(entityNode);
+  const auto linkKey = from ? gridLinkKey(*from, twoWay) : std::string{};
+  if (startKey.empty() || classname.empty() || (from && linkKey.empty()))
+  {
+    return nullptr;
+  }
+
+  // At the entity's frame, like a pose; the entity starts tracking it if it doesn't yet.
+  const auto& entity = entityNode.entity();
+  const auto hasOrigin = entity.hasProperty(EntityPropertyKeys::Origin);
+  const auto origin = hasOrigin ? entity.origin() : defaultPivot(entityNode);
+  const auto* anglesValue = entity.property(EntityPropertyKeys::Angles);
+  const auto angles = anglesValue ? *anglesValue : std::string{"0 0 0"};
+  const auto* start = entity.property(startKey);
+  const auto makeStart = !from && (!start || start->empty());
+
+  const auto name = makeUniqueLinkName(map, classname);
+  auto vertex = Entity{{
+    {EntityPropertyKeys::Classname, classname},
+    {EntityPropertyKeys::Targetname, name},
+    {EntityPropertyKeys::Angles, angles},
+  }};
+  vertex.setOrigin(origin);
+
+  auto transaction = Transaction{map, "Create Grid Node"};
+  auto* vertexNode =
+    addNode(map, parentForNodes(map), std::make_unique<EntityNode>(std::move(vertex)));
+  if (
+    !vertexNode || !updateEntities(map, {&entityNode}, [&](Entity& updated) {
+      if (!hasOrigin)
+      {
+        updated.setOrigin(origin);
+      }
+      if (!anglesValue)
+      {
+        updated.addOrUpdateProperty(EntityPropertyKeys::Angles, angles);
+      }
+      if (makeStart)
+      {
+        updated.addOrUpdateProperty(startKey, name);
+      }
+    })
+    || (from && !updateEntities(map, {from}, [&](Entity& updated) {
+          const auto* value = updated.property(linkKey);
+          auto names = value ? kdl::str_split(*value, " ") : std::vector<std::string>{};
+          names.push_back(name);
+          updated.addOrUpdateProperty(
+            linkKey, kdl::str_join(names.begin(), names.end(), " "));
+        })))
+  {
+    transaction.cancel();
+    return nullptr;
+  }
+  return transaction.commit() ? static_cast<EntityNode*>(vertexNode) : nullptr;
+}
+
+bool setGridStart(Map& map, EntityNode& entityNode, const EntityNodeBase& node)
+{
+  const auto startKey = gridStartKey(entityNode);
+  const auto* name = node.entity().property(EntityPropertyKeys::Targetname);
+  if (startKey.empty() || !name)
+  {
+    return false;
+  }
+
+  auto transaction = Transaction{map, "Set Start Node"};
+  if (
+    !updateEntities(
+      map,
+      {&entityNode},
+      [&](Entity& entity) { entity.addOrUpdateProperty(startKey, *name); })
+    || !moveEntityToPose(map, entityNode, node))
+  {
+    transaction.cancel();
+    return false;
+  }
+  return transaction.commit();
+}
+
+std::vector<EntityNode*> gridOwners(Map& map, const EntityNodeBase& vertex)
+{
+  auto result = std::vector<EntityNode*>{};
+  map.worldNode().accept(kdl::overload(
+    [](auto&& thisLambda, WorldNode& worldNode) { worldNode.visitChildren(thisLambda); },
+    [](auto&& thisLambda, LayerNode& layerNode) { layerNode.visitChildren(thisLambda); },
+    [](auto&& thisLambda, GroupNode& groupNode) { groupNode.visitChildren(thisLambda); },
+    [&](EntityNode& entityNode) {
+      if (
+        entityNode.hasChildren() && !gridStartKey(entityNode).empty()
+        && std::ranges::any_of(
+          poseOffsets(entityNode, map.entityLinkManager()),
+          [&](const auto& offset) { return offset.first == &vertex; }))
+      {
+        result.push_back(&entityNode);
+      }
+    },
+    [](BrushNode&) {},
+    [](PatchNode&) {}));
+  return result;
 }
 
 } // namespace tb::mdl
