@@ -51,6 +51,8 @@ func_godot vendored in that repo.
     definition has `spot_angle` (range/angle in meters, 32 units each, color from
     `light_color`), along its `angles`, so rotating it previews the aim. Point entities
     with `omni_range` get a wireframe sphere of that radius.
+  - Dev notes: the label of an `info_dev_note` also shows its `text`, unformatted
+    (`EntityRenderer::entityString`).
   - Color properties: the value cell shows a swatch, and editing it opens a color
     dialog (`EntityPropertyModel::colorValue`, `EntityPropertyItemDelegate`).
   - Browser folders: the entity and material browsers have a folder pane (`FolderList`)

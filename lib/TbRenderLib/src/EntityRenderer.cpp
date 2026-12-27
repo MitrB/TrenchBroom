@@ -34,6 +34,7 @@
 
 #include "kd/flat_set.h"
 #include "kd/ranges/to.h"
+#include "kd/string_utils.h"
 
 #include "vm/mat.h"
 #include "vm/mat_ext.h"
@@ -555,6 +556,20 @@ gl::AttrString EntityRenderer::entityString(const mdl::EntityNode& entityNode) c
 
   auto str = gl::AttrString{};
   str.appendCentered(classname);
+
+  // DBYTM developer notes show their text, with "\\n" as line break like in the game.
+  if (classname == "info_dev_note")
+  {
+    if (const auto* text = entityNode.entity().property("text"))
+    {
+      const auto unescaped =
+        kdl::str_replace_every(kdl::str_replace_every(*text, "\\n", "\n"), "\\\"", "\"");
+      for (auto& line : kdl::str_split(unescaped, "\n"))
+      {
+        str.appendCentered(std::move(line));
+      }
+    }
+  }
   // if (!targetname.empty())
   // str.appendCentered(targetname);
   return str;
