@@ -19,7 +19,8 @@ func_godot vendored in that repo.
   - `toggleEntityLink` / `isEntityLinked` (`Map_Entities`) and the 3D view context menu
     entries (`MapViewBase::addLinkActions`), both directions: "Link <property> →
     <entity under cursor>" for the selected entities, and "Link <entity under
-    cursor>.<property> → <selection>" (`toggleEntityLinkTargets`), if `canLinkEntity`.
+    cursor>.<property> → <selection>" (`toggleEntityLinkTargets`), if `canLinkEntity`. A pose is picked before the platform
+    it sits in, so on either side it also stands for its platform (`poseOwners`).
   - Entity links drawn last, fuchsia, over all geometry (`LinkRenderer` `alwaysOnTop`).
   - FGD type `target_links`: a two-way link list (`LinkSource::twoWay`), drawn cyan
     with arrows both ways (`isTwoWayLink`, `EntityLinkRenderer::addLink`).

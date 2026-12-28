@@ -88,6 +88,10 @@ bool isTwoWayLink(const EntityNodeBase& sourceNode, const EntityNodeBase& target
 // Whether some entity lists this one as a pose.
 bool isPose(const EntityNodeBase& node, const EntityLinkManager& entityLinkManager);
 
+// The entities that list this one as a pose.
+std::vector<EntityNodeBase*> poseOwners(
+  const EntityNodeBase& node, const EntityLinkManager& entityLinkManager);
+
 // Every listed pose with the transform that moves the entity from where it is built to
 // that pose. A single pose (`target_pose`, a grid's start node) also brings every grid
 // node and waypoint reachable from it through links. Empty if the entity lists no poses.

@@ -90,6 +90,7 @@
 #include "ui/SignalDelayer.h"
 
 #include "kd/contracts.h"
+#include "kd/ranges/contains.h"
 #include "kd/ranges/to.h"
 #include "kd/string_compare.h"
 #include "kd/string_format.h"
@@ -1682,17 +1683,55 @@ void MapViewBase::addGridVertexActions(QMenu& menu, mdl::EntityNodeBase& vertex)
 void MapViewBase::addLinkActions(QMenu& menu, mdl::EntityNodeBase& targetNode)
 {
   auto& map = m_document.map();
+  const auto& linkManager = map.entityLinkManager();
 
   // The selected entities are the link sources; the entity under the cursor is the
   // target.
-  auto sourceNodes = std::vector<mdl::EntityNodeBase*>{};
-  for (auto* node : map.selection().allEntities())
+  auto sourceNodes = map.selection().allEntities();
+  std::erase(sourceNodes, &map.worldNode());
+  addLinkActions(menu, targetNode, sourceNodes, /* viaPose = */ false);
+
+  // A pose is clicked before the platform it sits in, so on either side it also stands
+  // for the platforms that list it.
+  const auto targetOwners = mdl::poseOwners(targetNode, linkManager);
+  for (auto* owner : targetOwners)
   {
-    if (node != &targetNode && node != &map.worldNode())
+    addLinkActions(menu, *owner, sourceNodes, /* viaPose = */ true);
+  }
+
+  auto sourceOwners = std::vector<mdl::EntityNodeBase*>{};
+  for (const auto* sourceNode : sourceNodes)
+  {
+    const auto owners = mdl::poseOwners(*sourceNode, linkManager);
+    if (owners.empty())
     {
-      sourceNodes.push_back(node);
+      return; // not only poses are selected
+    }
+    for (auto* owner : owners)
+    {
+      if (!kdl::ranges::contains(sourceOwners, owner))
+      {
+        sourceOwners.push_back(owner);
+      }
     }
   }
+  addLinkActions(menu, targetNode, sourceOwners, /* viaPose = */ true);
+}
+
+void MapViewBase::addLinkActions(
+  QMenu& menu,
+  mdl::EntityNodeBase& targetNode,
+  std::vector<mdl::EntityNodeBase*> sourceNodes,
+  const bool viaPose)
+{
+  auto& map = m_document.map();
+  std::erase(sourceNodes, &targetNode);
+
+  // Through a pose, its platform's own pose lists are left to the pose menu.
+  const auto isOffered = [&](const mdl::PropertyDefinition& definition) {
+    return !viaPose
+           || !std::get<mdl::PropertyValueTypes::LinkSource>(definition.valueType).poses;
+  };
 
   const auto displayName = [](const mdl::EntityNodeBase& node) {
     const auto* name = node.entity().property(mdl::EntityPropertyKeys::Targetname);
@@ -1711,10 +1750,12 @@ void MapViewBase::addLinkActions(QMenu& menu, mdl::EntityNodeBase& targetNode)
          mdl::getLinkSourcePropertyDefinitions(targetNode.entity().definition()))
     {
       const auto key = definition->key;
-      if (!std::ranges::all_of(sourceNodes, [&](const auto* node) {
-            return mdl::canLinkEntity(targetNode, key, *node)
-                   || mdl::isEntityLinked({&targetNode}, *node, key); // to unlink it
-          }))
+      if (
+        !isOffered(*definition)
+        || !std::ranges::all_of(sourceNodes, [&](const auto* node) {
+             return mdl::canLinkEntity(targetNode, key, *node)
+                    || mdl::isEntityLinked({&targetNode}, *node, key); // to unlink it
+           }))
       {
         continue;
       }
@@ -1744,8 +1785,9 @@ void MapViewBase::addLinkActions(QMenu& menu, mdl::EntityNodeBase& targetNode)
          mdl::getLinkSourcePropertyDefinitions(sourceNode->entity().definition()))
     {
       if (
-        mdl::canLinkEntity(*sourceNode, definition->key, targetNode)
-        || mdl::isEntityLinked({sourceNode}, targetNode, definition->key)) // to unlink it
+        isOffered(*definition)
+        && (mdl::canLinkEntity(*sourceNode, definition->key, targetNode)
+            || mdl::isEntityLinked({sourceNode}, targetNode, definition->key))) // to unlink it
       {
         sourcesByKey[definition->key].push_back(sourceNode);
       }

@@ -368,6 +368,11 @@ public slots:
 private:
   virtual void beforePopupMenu();
   void addLinkActions(QMenu& menu, mdl::EntityNodeBase& targetNode);
+  void addLinkActions(
+    QMenu& menu,
+    mdl::EntityNodeBase& targetNode,
+    std::vector<mdl::EntityNodeBase*> sourceNodes,
+    bool viaPose);
   void addPoseActions(QMenu& menu, mdl::EntityNodeBase& entityNode);
   void addGridActions(QMenu& menu, mdl::EntityNode& platform);
   void addGridRecordActions(

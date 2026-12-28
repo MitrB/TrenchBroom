@@ -209,9 +209,22 @@ bool isTwoWayLink(const EntityNodeBase& sourceNode, const EntityNodeBase& target
 
 bool isPose(const EntityNodeBase& node, const EntityLinkManager& entityLinkManager)
 {
-  return std::ranges::any_of(
-    entityLinkManager.linksTo(node) | std::views::values | std::views::join,
-    [&](const auto& linkEnd) { return isPoseLink(*linkEnd.node, node); });
+  return !poseOwners(node, entityLinkManager).empty();
+}
+
+std::vector<EntityNodeBase*> poseOwners(
+  const EntityNodeBase& node, const EntityLinkManager& entityLinkManager)
+{
+  auto result = std::vector<EntityNodeBase*>{};
+  for (const auto& linkEnd :
+       entityLinkManager.linksTo(node) | std::views::values | std::views::join)
+  {
+    if (isPoseLink(*linkEnd.node, node) && !kdl::ranges::contains(result, linkEnd.node))
+    {
+      result.push_back(linkEnd.node);
+    }
+  }
+  return result;
 }
 
 namespace

@@ -655,6 +655,10 @@ TEST_CASE("Map_EntityLinks.poses")
     REQUIRE(pose);
     CHECK_FALSE(hasGrid(*platform, map.entityLinkManager()));
     CHECK(gridOwners(map, *pose).empty());
+    CHECK(
+      poseOwners(*pose, map.entityLinkManager())
+      == std::vector<EntityNodeBase*>{platform});
+    CHECK(poseOwners(*platform, map.entityLinkManager()).empty());
     REQUIRE(clearEntityPoses(map, *platform, PosesKey));
 
     auto* start = createGridVertex(map, *platform, poseClass, nullptr, true);
