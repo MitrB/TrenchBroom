@@ -591,8 +591,10 @@ bool canLinkEntity(
     definition ? std::get_if<PropertyValueTypes::LinkSource>(&definition->valueType)
                : nullptr;
   return linkSource
-         && (!linkSource->poses || linkSource->poseClassname.empty()
-             || linkSource->poseClassname == targetNode.entity().classname());
+         && (linkSource->targetClasses.empty()
+             || kdl::ranges::contains(
+               kdl::str_split(linkSource->targetClasses, "|"),
+               targetNode.entity().classname()));
 }
 
 bool toggleEntityLinkTargets(
@@ -632,9 +634,9 @@ std::string poseClassname(
   {
     return {};
   }
-  if (!linkSource->poseClassname.empty())
+  if (!linkSource->targetClasses.empty())
   {
-    return linkSource->poseClassname;
+    return linkSource->targetClasses;
   }
   const auto poses = listedPoses(entityNode, map.entityLinkManager(), poseListKey);
   return poses.empty() ? std::string{} : poses.back()->entity().classname();
@@ -814,8 +816,7 @@ EntityNode* createGridVertex(
   const auto origin = hasOrigin ? entity.origin() : defaultPivot(entityNode);
   const auto* anglesValue = entity.property(EntityPropertyKeys::Angles);
   const auto angles = anglesValue ? *anglesValue : std::string{"0 0 0"};
-  const auto* start = entity.property(startKey);
-  const auto makeStart = !from && (!start || start->empty());
+  const auto makeStart = !from && !hasGrid(entityNode, map.entityLinkManager());
 
   const auto name = makeUniqueLinkName(map, classname);
   auto vertex = Entity{{
@@ -889,7 +890,7 @@ std::vector<EntityNode*> gridOwners(Map& map, const EntityNodeBase& vertex)
     [](auto&& thisLambda, GroupNode& groupNode) { groupNode.visitChildren(thisLambda); },
     [&](EntityNode& entityNode) {
       if (
-        entityNode.hasChildren() && !gridStartKey(entityNode).empty()
+        entityNode.hasChildren() && hasGrid(entityNode, map.entityLinkManager())
         && std::ranges::any_of(
           poseOffsets(entityNode, map.entityLinkManager()),
           [&](const auto& offset) { return offset.first == &vertex; }))

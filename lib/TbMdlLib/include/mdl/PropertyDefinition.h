@@ -41,12 +41,13 @@ struct LinkSource
   // The listed entities are poses of this (brush) entity, drawn as ghosts of it
   // (see mdl/EntityPoses.h). Written `target_poses, <pose classname>`.
   bool poses = false;
-  // The classname "Create pose" makes; empty if the FGD doesn't name one.
-  std::string poseClassname = {};
+  // The classnames it may link, separated by `|`; empty for any. Written
+  // `target_destinations, <a>|<b>`. For poses, the one class "Create pose" makes.
+  std::string targetClasses = {};
   // fork: the link goes both ways (FGD `target_links`); drawn in its own color.
   bool twoWay = false;
 
-  kdl_reflect_decl(LinkSource, list, poses, poseClassname, twoWay);
+  kdl_reflect_decl(LinkSource, list, poses, targetClasses, twoWay);
 };
 
 struct LinkTarget

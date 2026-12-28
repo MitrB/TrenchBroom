@@ -1437,6 +1437,10 @@ void rememberGridTail(const mdl::EntityNode& platform, const mdl::EntityNodeBase
 // platform is on, else the start node. Null if the platform has no grid yet.
 mdl::EntityNodeBase* gridTail(const mdl::Map& map, const mdl::EntityNode& platform)
 {
+  if (!mdl::hasGrid(platform, map.entityLinkManager()))
+  {
+    return nullptr; // its offsets are its poses'
+  }
   const auto offsets = mdl::poseOffsets(platform, map.entityLinkManager());
   // poseOffsets hands out const nodes; the map owns them and they are edited through it.
   const auto mutableNode = [](const mdl::EntityNodeBase* node) {
@@ -1486,7 +1490,13 @@ void MapViewBase::addPoseActions(QMenu& menu, mdl::EntityNodeBase& entityNode)
         menu.addAction(tr("Create pose (%1)").arg(qKey), this, [&map, brushEntity, key] {
           mdl::createEntityPose(map, *brushEntity, key);
         });
-      createAction->setEnabled(!mdl::poseClassname(map, *brushEntity, key).empty());
+      const auto hasGrid = mdl::hasGrid(*brushEntity, map.entityLinkManager());
+      if (hasGrid)
+      {
+        createAction->setText(tr("Create pose (not on a grid platform)"));
+      }
+      createAction->setEnabled(
+        !hasGrid && !mdl::poseClassname(map, *brushEntity, key).empty());
 
       const auto* value = brushEntity->entity().property(key);
       auto* clearAction =
@@ -1564,16 +1574,18 @@ void MapViewBase::addGridActions(QMenu& menu, mdl::EntityNode& platform)
   auto* from = gridTail(map, platform);
   if (!from)
   {
+    // A platform follows its poses or takes grid routes, not both.
+    const auto hasPoses = !mdl::poseOffsets(platform, map.entityLinkManager()).empty();
     gridMenu
       ->addAction(
-        tr("Start grid here"),
+        hasPoses ? tr("Start grid here (clear its poses first)") : tr("Start grid here"),
         this,
         [&map, &platform, nodeClass] {
           rememberGridTail(
             platform,
             mdl::createGridVertex(map, platform, nodeClass, nullptr, /* twoWay */ true));
         })
-      ->setEnabled(!nodeClass.empty());
+      ->setEnabled(!hasPoses && !nodeClass.empty());
     return;
   }
 
@@ -1700,7 +1712,8 @@ void MapViewBase::addLinkActions(QMenu& menu, mdl::EntityNodeBase& targetNode)
     {
       const auto key = definition->key;
       if (!std::ranges::all_of(sourceNodes, [&](const auto* node) {
-            return mdl::canLinkEntity(targetNode, key, *node);
+            return mdl::canLinkEntity(targetNode, key, *node)
+                   || mdl::isEntityLinked({&targetNode}, *node, key); // to unlink it
           }))
       {
         continue;
@@ -1730,7 +1743,9 @@ void MapViewBase::addLinkActions(QMenu& menu, mdl::EntityNodeBase& targetNode)
     for (const auto* definition :
          mdl::getLinkSourcePropertyDefinitions(sourceNode->entity().definition()))
     {
-      if (mdl::canLinkEntity(*sourceNode, definition->key, targetNode))
+      if (
+        mdl::canLinkEntity(*sourceNode, definition->key, targetNode)
+        || mdl::isEntityLinked({sourceNode}, targetNode, definition->key)) // to unlink it
       {
         sourcesByKey[definition->key].push_back(sourceNode);
       }

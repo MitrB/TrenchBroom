@@ -13,11 +13,13 @@ func_godot vendored in that repo.
   - FGD type `target_destinations`: a link source holding a list
     (`PropertyValueTypes::LinkSource::list`). func_godot writes it for
     `link_list_properties`; stock TrenchBroom can't parse it.
+  - Link types take the classnames they may link, `target_destinations, <a>|<b>`
+    (`LinkSource::targetClasses`, written for func_godot's `link_classes`). The link menu only
+    offers those, plus wrong links that exist already, so they can be removed.
   - `toggleEntityLink` / `isEntityLinked` (`Map_Entities`) and the 3D view context menu
     entries (`MapViewBase::addLinkActions`), both directions: "Link <property> →
     <entity under cursor>" for the selected entities, and "Link <entity under
-    cursor>.<property> → <selection>" (`toggleEntityLinkTargets`). Pose lists only
-    offer their pose class (`canLinkEntity`).
+    cursor>.<property> → <selection>" (`toggleEntityLinkTargets`), if `canLinkEntity`.
   - Entity links drawn last, fuchsia, over all geometry (`LinkRenderer` `alwaysOnTop`).
   - FGD type `target_links`: a two-way link list (`LinkSource::twoWay`), drawn cyan
     with arrows both ways (`isTwoWayLink`, `EntityLinkRenderer::addLink`).
@@ -30,11 +32,12 @@ func_godot vendored in that repo.
     (Start grid here; Add grid node / waypoint here, ↔ two-way or → one-way, linked from
     the last vertex added or moved to, kept per platform in `gridTails`; Move to start
     node). On a vertex, "<platform> grid": Move here, Add the next ones from here, Make
-    start node. The single pose gets no Create/Clear/Remove pose actions. Link menu
+    start node. The single pose gets no Create/Clear/Remove pose actions.
+    A platform has poses or a grid (`hasGrid`), and the menu blocks starting the other. Link menu
     labels show ↔ for two-way properties.
   - A missing material palette no longer stops all materials from loading.
   - Poses (`mdl/EntityPoses.h` explains the model): FGD type
-    `target_poses, <pose classname>` (`LinkSource::poses`/`poseClassname`, written for
+    `target_poses, <pose classname>` (`LinkSource::poses`/`targetClasses`, written for
     func_godot's `pose_list_properties`) lists pose entities of a brush entity. A brush
     entity's `origin` now moves with it (`Entity::transform`), so with `angles` it
     tracks its own frame. `PoseGhostRenderer` draws each entity's path through its

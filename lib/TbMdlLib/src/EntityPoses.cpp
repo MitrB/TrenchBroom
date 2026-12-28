@@ -154,10 +154,16 @@ std::string gridStartKey(const EntityNodeBase& entityNode)
   return definition ? definition->key : std::string{};
 }
 
+bool hasGrid(const EntityNodeBase& entityNode, const EntityLinkManager& entityLinkManager)
+{
+  const auto key = gridStartKey(entityNode);
+  return !key.empty() && !listedPoses(entityNode, entityLinkManager, key).empty();
+}
+
 std::string gridNodeClassname(const EntityNodeBase& entityNode)
 {
   const auto* definition = gridStartDefinition(entityNode);
-  return definition ? linkSource(*definition)->poseClassname : std::string{};
+  return definition ? linkSource(*definition)->targetClasses : std::string{};
 }
 
 std::string gridWaypointClassname(const EntityNodeBase& entityNode)
@@ -166,7 +172,7 @@ std::string gridWaypointClassname(const EntityNodeBase& entityNode)
   {
     if (linkSource(*definition)->list)
     {
-      return linkSource(*definition)->poseClassname;
+      return linkSource(*definition)->targetClasses;
     }
   }
   return {};
@@ -285,30 +291,24 @@ std::vector<std::pair<const EntityNodeBase*, vm::mat4x4d>> poseOffsets(
     return {};
   }
 
-  // The entity starts at the first pose of its first list.
-  const auto toStart = poseTransform(*lists.front().front()) * *toFrame;
-
   auto result = std::vector<std::pair<const EntityNodeBase*, vm::mat4x4d>>{};
   for (const auto& poses : lists)
   {
-    if (const auto toFirst = vm::invert(poseTransform(*poses.front())))
+    for (const auto* pose : poses)
     {
-      for (const auto* pose : poses)
-      {
-        result.emplace_back(pose, poseTransform(*pose) * *toFirst * toStart);
-      }
+      result.emplace_back(pose, poseTransform(*pose) * *toFrame);
+    }
 
-      // A single pose (`target_pose`) starts a grid: also every entity of its class
-      // reachable from it through the links of point entities.
-      if (poses.size() == 1 && !isLinkListPose(entityNode, *poses.front()))
+    // A single pose (`target_pose`) starts a grid: also every entity of its class
+    // reachable from it through the links of point entities.
+    if (poses.size() == 1 && !isLinkListPose(entityNode, *poses.front()))
+    {
+      const auto classnames = std::vector<std::string>{
+        poses.front()->entity().classname(), gridWaypointClassname(entityNode)};
+      for (const auto* node :
+           reachableOfClass(*poses.front(), classnames, entityLinkManager))
       {
-        const auto classnames = std::vector<std::string>{
-          poses.front()->entity().classname(), gridWaypointClassname(entityNode)};
-        for (const auto* node :
-             reachableOfClass(*poses.front(), classnames, entityLinkManager))
-        {
-          result.emplace_back(node, poseTransform(*node) * *toFirst * toStart);
-        }
+        result.emplace_back(node, poseTransform(*node) * *toFrame);
       }
     }
   }

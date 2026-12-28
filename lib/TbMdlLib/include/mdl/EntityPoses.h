@@ -27,10 +27,10 @@
 // fork: poses of a brush entity (a moving platform).
 //
 // The entity lists point entities in `target_poses` properties. It tracks where it is
-// built in its own `origin` and `angles` properties (its frame), which move with it. It
-// starts at the first pose of its first non-empty list, and each pose moves it from
-// there by T(pose) * T(first pose of that list)^-1. The game applies the same
-// transforms, so ghosts drawn with poseOffsets() show where the game will put it.
+// built in its own `origin` and `angles` properties (its frame), which move with it. A
+// pose moves it from where it is built by T(pose) * T(frame)^-1, so its frame ends up on
+// the pose. The game applies the same transforms and starts it on its start node, else
+// its first pose, wherever it was left in the map.
 
 namespace tb::mdl
 {
@@ -66,6 +66,11 @@ bool isPoseLink(const EntityNodeBase& sourceNode, const EntityNodeBase& targetNo
 // entities of that class wired by links, directly or through waypoints (entities of its
 // pose list's class). The key of that single pose, or empty if it has none.
 std::string gridStartKey(const EntityNodeBase& entityNode);
+
+// Whether the entity has a start node, so it takes grid routes instead of its poses. A
+// name that doesn't resolve (the node was deleted) doesn't count.
+bool hasGrid(
+  const EntityNodeBase& entityNode, const EntityLinkManager& entityLinkManager);
 
 // The classname of the start node, from the FGD; empty if it names none.
 std::string gridNodeClassname(const EntityNodeBase& entityNode);

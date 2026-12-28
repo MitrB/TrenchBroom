@@ -480,6 +480,7 @@ TEST_CASE("Map_EntityLinks.poses")
   const auto PosesKey = std::string{"poses"};
   const auto StopsKey = std::string{"stops"};
   const auto StartKey = std::string{"start"};
+  const auto InputsKey = std::string{"inputs"};
   const auto LinksKey = std::string{"links"};
   constexpr auto waypointClass = "waypoint_definition";
 
@@ -492,6 +493,11 @@ TEST_CASE("Map_EntityLinks.poses")
         {PosesKey, PropertyValueTypes::LinkSource{true, true, poseClass}, {}, {}},
         {StopsKey, PropertyValueTypes::LinkSource{true, true}, {}, {}},
         {StartKey, PropertyValueTypes::LinkSource{false, true, poseClass}, {}, {}},
+        {InputsKey,
+         PropertyValueTypes::LinkSource{
+           .list = true, .targetClasses = "other_definition|waypoint_definition"},
+         {},
+         {}},
       }},
      {poseClass,
       {},
@@ -643,6 +649,28 @@ TEST_CASE("Map_EntityLinks.poses")
     CHECK(vm::is_equal(platform->entity().origin(), center, 0.001));
   }
 
+  SECTION("Poses alone aren't a grid; a deleted start node can be replaced")
+  {
+    auto* pose = createEntityPose(map, *platform, PosesKey);
+    REQUIRE(pose);
+    CHECK_FALSE(hasGrid(*platform, map.entityLinkManager()));
+    CHECK(gridOwners(map, *pose).empty());
+    REQUIRE(clearEntityPoses(map, *platform, PosesKey));
+
+    auto* start = createGridVertex(map, *platform, poseClass, nullptr, true);
+    REQUIRE(start);
+    CHECK(hasGrid(*platform, map.entityLinkManager()));
+    CHECK(gridOwners(map, *start) == std::vector<EntityNode*>{platform});
+
+    removeNodes(map, {start});
+    CHECK_FALSE(hasGrid(*platform, map.entityLinkManager()));
+    auto* replaced = createGridVertex(map, *platform, poseClass, nullptr, true);
+    REQUIRE(replaced);
+    CHECK(
+      *platform->entity().property(StartKey) == *replaced->entity().property(Targetname));
+    CHECK(hasGrid(*platform, map.entityLinkManager()));
+  }
+
   SECTION("Poses can be reordered, removed and cleared")
   {
     auto* p1 = createEntityPose(map, *platform, PosesKey);
@@ -689,6 +717,14 @@ TEST_CASE("Map_EntityLinks.poses")
     CHECK_FALSE(canLinkEntity(*platform, PosesKey, *platform));
     CHECK(canLinkEntity(*platform, StopsKey, *platform));    // no class named: anything
     CHECK_FALSE(canLinkEntity(*platform, Classname, *pose)); // not a link property
+
+    // several classes named
+    auto* waypoint = static_cast<EntityNode*>(addNode(
+      map,
+      parentForNodes(map),
+      std::make_unique<EntityNode>(Entity{{{Classname, waypointClass}}})));
+    CHECK(canLinkEntity(*platform, InputsKey, *waypoint));
+    CHECK_FALSE(canLinkEntity(*platform, InputsKey, *pose));
   }
 
   SECTION("Without a pose classname, an empty list can't make a pose")
